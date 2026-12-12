@@ -4,9 +4,13 @@ Private ESM alpha for Express 5 and [Fastify 5](FASTIFY.md). The guard makes
 decisions locally with Node.js built-ins. It needs no model, account or network
 service. Each guard keeps its own counters.
 
+## Optional advisory review
+
+Start with [typed inputs](CONTRACTS.md) and the [in-memory pipeline](PIPELINE.md). Load a [shared recipe](../../docs/recipes.md) from application code and register only the [models](MODELS.md) the app authorizes. Run `node replay.js` from this checkout for three synthetic examples. The default guard calls no model.
+
 ## Try Express
 
-From `sdk/js` in the checkout, use Node.js 20 or newer and run
+From `sdk/js` in the checkout, use Node.js 20.3 or newer and run
 
 ```sh
 npm ci

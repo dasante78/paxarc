@@ -14,7 +14,19 @@ Experimental Apache-2.0 runtime defense for Python ASGI and WSGI services and No
 | Express 5 | `app.use(createGuard().middleware)` | [Node and TypeScript](sdk/js/README.md) |
 | Fastify 5 | `installFastify(app)` | [Fastify hooks](sdk/js/FASTIFY.md) |
 
-Both runtimes implement local rules. Python also supports [typed signals](docs/signals.md), a [bounded inbox](docs/inbox.md), [composable reviews](docs/pipeline.md), [Jev](docs/decision.md) and [structured findings](docs/findings.md). The JavaScript SDK is installed from the checkout. The packages are private alpha builds.
+Both runtimes implement local rules and advisory review. Python supports [typed signals](docs/signals.md), a [bounded inbox](docs/inbox.md), [composable reviews](docs/pipeline.md), [Jev](docs/decision.md) and [structured findings](docs/findings.md). The JavaScript SDK is installed from the checkout. The packages are private alpha builds.
+
+### Try review without any service
+
+From the engine checkout with Python 3.11+ or Node.js 20.3+, replay the [same recipe](docs/recipes.md) and inspect how each reviewer voted. The worker demo also shows the [SQLite queue](docs/durable.md) and [offline report](docs/worker.md).
+
+```sh
+python -m compat.replay
+node sdk/js/replay.js
+python -m paxarc.worker --demo
+```
+
+For Node see [signals and findings](sdk/js/CONTRACTS.md), [pipeline](sdk/js/PIPELINE.md) and [model clients](sdk/js/MODELS.md). Both languages support Jev, Gemini Decisions, Ollama and compatible chat endpoints. The hosted decision adapters are tested with simulated responses. See the [real local Qwen measurement](benchmarks/providers.md) and [shared advisory checks](compat/ADVISORY.md).
 
 ## First five minutes
 

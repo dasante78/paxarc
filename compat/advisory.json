@@ -1,0 +1,253 @@
+{
+  "version": 1,
+  "signals": {
+    "fields": [
+      {"name": "known_device", "kind": "bool"},
+      {"name": "attempts", "kind": "int", "destinations": ["log"]},
+      {"name": "tier", "kind": "str", "destinations": ["remote"]},
+      {"name": "risk", "kind": "float", "destinations": ["local", "remote"]},
+      {"name": "optional", "kind": "str", "destinations": ["log", "remote"]}
+    ],
+    "values": {"known_device": false, "attempts": 0, "tier": "basic", "risk": 0.25},
+    "projections": {
+      "local": {"known_device": false, "risk": 0.25},
+      "log": {"attempts": 0},
+      "remote": {"tier": "basic", "risk": 0.25}
+    },
+    "invalid_fields": [
+      [{"name": "status", "kind": "int"}],
+      [{"name": "access_token", "kind": "str"}],
+      [{"name": "bad.name", "kind": "str"}],
+      [{"name": "tier", "kind": "object"}],
+      [{"name": "tier", "kind": "str", "destinations": []}],
+      [{"name": "tier", "kind": "str", "destinations": ["all"]}],
+      [{"name": "tier", "kind": "str", "destinations": ["local", "local"]}],
+      [{"name": "tier", "kind": "str"}, {"name": "tier", "kind": "int"}]
+    ],
+    "invalid_values": [
+      {"extra": true},
+      {"known_device": 0},
+      {"attempts": true},
+      {"attempts": 0.5},
+      {"attempts": 9007199254740992},
+      {"risk": "0.25"},
+      {"tier": null},
+      {"tier": "basic\n"},
+      {"tier": ["basic"]},
+      {"attempts": 0, "tier": {"name": "basic"}}
+    ]
+  },
+  "findings": {
+    "defaults": {"schema_version": "1.0", "evidence": [], "score": null, "recommendation": "none"},
+    "valid": [
+      {"schema_version": "1.0", "layer": "0", "source": "guard", "label": "normal"},
+      {"schema_version": "1.0", "layer": "1.5", "source": "model.v1", "label": "uncertain", "evidence": ["low_confidence"], "score": 0, "recommendation": "review"},
+      {"schema_version": "1.0", "layer": "2", "source": "check", "label": "suspicious", "evidence": ["rule-2", "rate_limit"], "score": 0.75, "recommendation": "notify"}
+    ],
+    "invalid": [
+      {"layer": "1", "source": "check", "label": "normal"},
+      {"schema_version": "2.0", "layer": "1", "source": "check", "label": "normal"},
+      {"schema_version": "1.0", "layer": 1, "source": "check", "label": "normal"},
+      {"schema_version": "1.0", "layer": "1", "source": "bad source", "label": "normal"},
+      {"schema_version": "1.0", "layer": "1", "source": "check", "label": "block"},
+      {"schema_version": "1.0", "layer": "1", "source": "check", "label": "normal", "action": "allow"},
+      {"schema_version": "1.0", "layer": "1", "source": "check", "label": "normal", "evidence": "rule"},
+      {"schema_version": "1.0", "layer": "1", "source": "check", "label": "normal", "evidence": ["bad code"]},
+      {"schema_version": "1.0", "layer": "1", "source": "check", "label": "normal", "score": true},
+      {"schema_version": "1.0", "layer": "1", "source": "check", "label": "normal", "score": 1.1},
+      {"schema_version": "1.0", "layer": "1", "source": "check", "label": "normal", "recommendation": "block"}
+    ]
+  },
+  "event": {
+    "timestamp": 10, "actor": "synthetic", "route": "/account", "status": 200,
+    "requests": 20, "failures": 1, "signals": {"attempts": 0}
+  },
+  "window": 45,
+  "core": {"requests": 20, "failures": 1, "status": 200, "sensitive": true, "window": 45},
+  "cases": [
+    {
+      "name": "guard alone",
+      "event": {"reason": "normal", "action": "allow"},
+      "stages": [],
+      "calls": {},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "normal", "evidence": ["normal"]}
+      ],
+      "summary": "normal"
+    },
+    {
+      "name": "local and remote see separate projections",
+      "event": {"reason": "normal", "action": "allow"},
+      "stages": [
+        {"layer": "1.5", "source": "local", "reply": "normal"},
+        {"layer": "2", "source": "remote", "destination": "remote", "reply": "normal"}
+      ],
+      "calls": {"local": "local", "remote": "remote"},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "normal", "evidence": ["normal"]},
+        {"layer": "1.5", "source": "local", "label": "normal"},
+        {"layer": "2", "source": "remote", "label": "normal"}
+      ],
+      "summary": "normal"
+    },
+    {
+      "name": "guard flag survives disagreement",
+      "event": {"reason": "ownership", "action": "would_block"},
+      "stages": [
+        {"layer": "3", "source": "decision", "when": "flagged", "destination": "remote", "reply": "normal"}
+      ],
+      "calls": {"decision": "remote"},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "suspicious", "evidence": ["ownership"]},
+        {"layer": "3", "source": "decision", "label": "normal"}
+      ],
+      "summary": "suspicious"
+    },
+    {
+      "name": "uncertainty survives a skipped stage",
+      "event": {"reason": "normal", "action": "allow"},
+      "max_calls": 2,
+      "stages": [
+        {"layer": "1", "source": "first", "reply": "uncertain"},
+        {"layer": "2", "source": "second", "when": "flagged", "reply": "normal"},
+        {"layer": "3", "source": "third", "when": "uncertain", "destination": "remote", "reply": "normal"}
+      ],
+      "calls": {"first": "local", "third": "remote"},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "normal", "evidence": ["normal"]},
+        {"layer": "1", "source": "first", "label": "uncertain"},
+        {"layer": "2", "source": "second", "label": "skipped", "evidence": ["condition"]},
+        {"layer": "3", "source": "third", "label": "normal"}
+      ],
+      "summary": "uncertain"
+    },
+    {
+      "name": "reviewer flag persists across normal result",
+      "event": {"reason": "normal", "action": "allow"},
+      "stages": [
+        {"layer": "1", "source": "stats", "reply": "suspicious"},
+        {"layer": "3", "source": "decision", "when": "flagged", "reply": "normal"},
+        {"layer": "2", "source": "followup", "when": "flagged", "reply": "normal"}
+      ],
+      "calls": {"stats": "local", "decision": "local", "followup": "local"},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "normal", "evidence": ["normal"]},
+        {"layer": "1", "source": "stats", "label": "suspicious"},
+        {"layer": "3", "source": "decision", "label": "normal"},
+        {"layer": "2", "source": "followup", "label": "normal"}
+      ],
+      "summary": "suspicious"
+    },
+    {
+      "name": "invalid reply does not trigger uncertainty fallback",
+      "event": {"reason": "normal", "action": "allow"},
+      "stages": [
+        {"layer": "2", "source": "invalid", "reply": "block"},
+        {"layer": "4", "source": "fallback", "when": "uncertain", "reply": "normal"}
+      ],
+      "calls": {"invalid": "local"},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "normal", "evidence": ["normal"]},
+        {"layer": "2", "source": "invalid", "label": "unavailable", "evidence": ["invalid_label"]},
+        {"layer": "4", "source": "fallback", "label": "skipped", "evidence": ["condition"]}
+      ],
+      "summary": "uncertain"
+    },
+    {
+      "name": "exception consumes a call",
+      "event": {"reason": "normal", "action": "allow"},
+      "max_calls": 1,
+      "stages": [
+        {"layer": "2", "source": "offline", "destination": "remote", "reply": "$error"},
+        {"layer": "4", "source": "last", "reply": "normal"}
+      ],
+      "calls": {"offline": "remote"},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "normal", "evidence": ["normal"]},
+        {"layer": "2", "source": "offline", "label": "unavailable", "evidence": ["review_failed"]},
+        {"layer": "4", "source": "last", "label": "skipped", "evidence": ["budget"]}
+      ],
+      "summary": "uncertain"
+    },
+    {
+      "name": "zero calls still records a flag",
+      "event": {"reason": "rate_limit", "action": "would_block"},
+      "max_calls": 0,
+      "stages": [
+        {"layer": "1", "source": "stats", "when": "flagged", "reply": "normal"}
+      ],
+      "calls": {},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "suspicious", "evidence": ["rate_limit"]},
+        {"layer": "1", "source": "stats", "label": "skipped", "evidence": ["budget"]}
+      ],
+      "summary": "suspicious"
+    },
+    {
+      "name": "reset takes priority over conditions and budget",
+      "event": {"reason": "reset", "action": "reset", "actor": "operator", "route": "*", "status": 0, "requests": 0, "failures": 0, "signals": {}},
+      "max_calls": 0,
+      "stages": [
+        {"layer": "1", "source": "stats", "when": "flagged", "reply": "normal"}
+      ],
+      "calls": {},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "skipped", "evidence": ["reset"]},
+        {"layer": "1", "source": "stats", "label": "skipped", "evidence": ["reset"]}
+      ],
+      "summary": "uncertain"
+    },
+    {
+      "name": "unknown reason becomes a bounded evidence code",
+      "event": {"reason": "new_reason", "action": "allow"},
+      "stages": [
+        {"layer": "1", "source": "stats", "reply": "normal"}
+      ],
+      "calls": {"stats": "local"},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "unavailable", "evidence": ["unknown_reason"]},
+        {"layer": "1", "source": "stats", "label": "normal"}
+      ],
+      "summary": "uncertain"
+    },
+    {
+      "name": "parallel gates use only the guard",
+      "event": {"reason": "normal", "action": "allow"},
+      "strategy": "parallel",
+      "stages": [
+        {"layer": "2", "source": "first", "destination": "remote", "reply": "uncertain"},
+        {"layer": "3", "source": "second", "when": "uncertain", "reply": "normal"},
+        {"layer": "1", "source": "third", "reply": "suspicious"},
+        {"layer": "4", "source": "fourth", "when": "flagged", "reply": "normal"}
+      ],
+      "calls": {"first": "remote", "third": "local"},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "normal", "evidence": ["normal"]},
+        {"layer": "2", "source": "first", "label": "uncertain"},
+        {"layer": "3", "source": "second", "label": "skipped", "evidence": ["condition"]},
+        {"layer": "1", "source": "third", "label": "suspicious"},
+        {"layer": "4", "source": "fourth", "label": "skipped", "evidence": ["condition"]}
+      ],
+      "summary": "suspicious"
+    },
+    {
+      "name": "parallel call budget follows configured order",
+      "event": {"reason": "auth_limit", "action": "would_block"},
+      "strategy": "parallel",
+      "max_calls": 2,
+      "stages": [
+        {"layer": "3", "source": "decision", "when": "flagged", "destination": "remote", "reply": "$error"},
+        {"layer": "1", "source": "stats", "reply": "normal"},
+        {"layer": "4", "source": "last", "when": "flagged", "reply": "normal"}
+      ],
+      "calls": {"decision": "remote", "stats": "local"},
+      "expect": [
+        {"layer": "0", "source": "guard", "label": "suspicious", "evidence": ["auth_limit"]},
+        {"layer": "3", "source": "decision", "label": "unavailable", "evidence": ["review_failed"]},
+        {"layer": "1", "source": "stats", "label": "normal"},
+        {"layer": "4", "source": "last", "label": "skipped", "evidence": ["budget"]}
+      ],
+      "summary": "suspicious"
+    }
+  ]
+}

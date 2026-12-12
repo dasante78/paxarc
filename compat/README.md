@@ -61,3 +61,15 @@ in `protect`. In the other modes the app runs, the guard records
 `would_block` and the response has no retry header. At second 60 the
 window starts over with one request. These fixtures cover sequential
 middleware behavior. They omit concurrency, performance and log delivery.
+
+## Replay a downloaded stack
+
+Save a recipe from Specs as `paxarc-recipe.json` in the repository root. Both commands accept the same file. Omit the filename to try the bundled two-stage recipe.
+
+```sh
+python -m compat.replay paxarc-recipe.json
+node sdk/js/replay.js paxarc-recipe.json
+python -m compat.replay --all | node sdk/js/replay.js --check
+```
+
+The final command checks all 16 recipe settings across three events, including the optional fixed reasoning response. No SDK package installation is needed for this particular Node script in a checkout. The examples never load a network client. The [recipe guide](../docs/recipes.md) explains how trusted application code supplies the reviewers. See also [advisory compatibility](ADVISORY.md).

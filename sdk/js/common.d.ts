@@ -1,3 +1,5 @@
+import type { SignalSchema, SignalValues } from "./contracts.js";
+
 export type Mode = "monitor" | "alert" | "protect";
 export type Reason = "normal" | "auth_failure" | "ownership" | "auth_limit" | "rate_limit" | "reset";
 export type Action = "allow" | "flag" | "would_block" | "block" | "reset";
@@ -13,7 +15,7 @@ export interface GuardEvent {
   readonly reason: Reason;
   readonly action: Action;
   readonly retry: number;
-  readonly signals: Readonly<Record<string, never>>;
+  readonly signals: SignalValues;
 }
 
 export interface GuardOptions<TRequest> {
@@ -26,6 +28,13 @@ export interface GuardOptions<TRequest> {
   sensitive?: readonly string[];
   principal?: (request: TRequest) => string | number | bigint | null | undefined;
   denied?: (request: TRequest) => boolean;
+  /** Pair with a synchronous provider of trusted application facts. */
+  signalSchema?: SignalSchema;
+  signalProvider?: (request: TRequest) => SignalValues;
+  /** Trusted code only. Receives all validated fields for destination-specific projection. */
+  inbox?: {
+    submit(event: GuardEvent, values: SignalValues, schema: SignalSchema | undefined, window: number): void;
+  };
   /** Monotonic seconds, primarily for deterministic tests. */
   clock?: () => number;
   sink?: (event: GuardEvent) => void;

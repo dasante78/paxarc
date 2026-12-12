@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
+import { SignalSchema } from "./contracts.js";
 
 const emptySignals = Object.freeze({});
 
@@ -27,7 +28,7 @@ function observe(callback, onError = () => {}) {
 }
 
 function syncValue(value, name) {
-  if (value?.then) {
+  if (typeof value?.then === "function") {
     Promise.resolve(value).catch(() => {});
     throw new TypeError(`${name} must be synchronous`);
   }
@@ -50,6 +51,7 @@ export function createEngine({
   mode = "monitor", limit = 120, failures = 5, window = 60, capacity = 10000,
   sensitive = [], principal = () => null, denied = () => false,
   clock = () => performance.now() / 1000, sink, logger = console,
+  signalSchema, signalProvider, inbox,
 } = {}) {
   if (!["monitor", "alert", "protect"].includes(mode)) {
     throw new TypeError("Unknown mode");
@@ -70,16 +72,39 @@ export function createEngine({
   if (typeof logger?.warn !== "function" || typeof logger.error !== "function") {
     throw new TypeError("logger must supply warn and error");
   }
+  if ((signalSchema !== undefined || signalProvider !== undefined) &&
+      (!(signalSchema instanceof SignalSchema) || typeof signalProvider !== "function")) {
+    throw new TypeError("Pair signalSchema with a synchronous signalProvider");
+  }
+  if (inbox !== undefined && typeof inbox?.submit !== "function") {
+    throw new TypeError("inbox must supply submit");
+  }
 
   const paths = new Set(sensitive);
   const key = randomBytes(32);
   const buckets = new Map();
   const history = [];
 
-  function emit(fields) {
+  function emit(fields, request) {
+    let values = emptySignals;
+    let signals = emptySignals;
+    if (signalProvider && fields.action !== "reset") {
+      try {
+        const supplied = syncValue(signalProvider(request), "signalProvider");
+        values = Object.freeze(signalSchema.validate(supplied));
+        signals = Object.freeze(signalSchema.project(values, "log"));
+      } catch {
+        values = emptySignals;
+        observe(() => logger.error("Paxarc discarded invalid custom signals"));
+      }
+    }
     const event = Object.freeze({
-      schema_version: "1.0", timestamp: Math.floor(Date.now() / 1000), ...fields, signals: emptySignals,
+      schema_version: "1.0", timestamp: Math.floor(Date.now() / 1000), ...fields, signals,
     });
+    if (inbox && fields.action !== "reset") {
+      observe(() => inbox.submit(event, values, signalSchema, window),
+        () => observe(() => logger.error("Paxarc advisory enqueue failed")));
+    }
     if (history.length === 1000) history.shift();
     history.push(event);
     if (mode !== "monitor" && event.reason !== "normal") {
@@ -142,7 +167,7 @@ export function createEngine({
       emit({
         actor, route, status: responseStatus, requests, failures: bucket.failures,
         reason: label, action, retry,
-      });
+      }, request);
     }
     return { status, retry, record };
   }

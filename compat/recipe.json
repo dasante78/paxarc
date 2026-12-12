@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "strategy": "cascade",
+  "max_calls": 2,
+  "timeout": 1.5,
+  "stages": [
+    { "layer": "1", "source": "volume", "when": "always" },
+    { "layer": "1.5", "source": "schedule", "when": "flagged" }
+  ]
+}

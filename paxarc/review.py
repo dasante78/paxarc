@@ -64,7 +64,20 @@ class ChatModel:
         ]
         data = dict(model=self.model, messages=messages, stream=False)
         if self.ollama:
-            data.update(format="json", options={"num_predict": 512})
+            data.update(
+                format={
+                    "type": "object",
+                    "properties": {
+                        "label": {
+                            "type": "string",
+                            "enum": ["normal", "suspicious", "uncertain"],
+                        }
+                    },
+                    "required": ["label"],
+                    "additionalProperties": False,
+                },
+                options={"num_predict": 128, "temperature": 0, "seed": 27},
+            )
         else:
             data.update(response_format={"type": "json_object"}, max_tokens=512)
         headers = {"Content-Type": "application/json"}

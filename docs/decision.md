@@ -54,3 +54,17 @@ waits for the stage. A timed-out worker can still finish its network request.
 
 Run `python -m pytest -q tests/test_decision.py` to check the integration
 with a simulated SDK, without an API key or network calls.
+
+## Gemini Decisions
+
+Google's [decision model workshop](https://codelabs.developers.google.com/codelabs/discriminative-models) describes the alternative fixed-choice model. The built-in Python REST adapter uses the v1beta Decisions endpoint and the model gemini-decision-1. It requires an explicit remote stage and the worker's GEMINI_API_KEY environment variable. No key is read during import. Provider use can incur charges.
+
+```python
+from paxarc import GeminiDecisionModel, Pipeline, Stage
+
+review = Pipeline((
+    Stage("1.5", "gemini", GeminiDecisionModel(), destination="remote", when="flagged"),
+), max_calls=1, timeout=3)
+```
+
+The adapter sends the projected fields serialized as JSON text, a prompt and the same three choices used for Jev. It uses a fixed HTTPS destination, rejects redirects and limits response size. The request shape was compared with google-genai 3.9.0 using a simulated HTTP response. Hosted inference has not been evaluated. A failed call produces an unavailable finding.

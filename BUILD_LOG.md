@@ -31,3 +31,15 @@ The adapters passed the first 18 engine and framework tests. The compatibility e
 ### Local verification
 
 Python 3.14 ran 170 engine tests. The installed 0.2.0a1 wheel passed PaxBench and the parent workspace passed three additional private pilot checks. Node.js 26 ran 65 tests including real loopback Express requests and Fastify injection. Strict TypeScript compilation and an npm package dry run passed. The reference covered 27 cases and 1,851 requests per adapter. Check the workflow for results on CI runners.
+
+## 2026-12-12 • advisory parity and persistence
+
+Starting from 6b3f863. Work in progress for 0.2.0a2. Added an optional Gemini Decisions adapter using the envelope observed from google-genai 3.9.0 with an in-memory HTTP response. A first mock targeted the wrong HTTP library and failed at DNS with synthetic input and a fake key. The corrected check intercepted httpx2 and disabled DNS. No provider credential or customer data was used. Set Ollama's output schema and fixed generation options for repeatable local runs. Keeping the previous two benchmark suites unchanged.
+
+### Integrated 0.2.0a2 checkpoint
+
+- Ported [typed signals](sdk/js/CONTRACTS.md), [advisory routing](sdk/js/PIPELINE.md), and [model clients](sdk/js/MODELS.md) to Node with declarations. The new [shared advisory cases](compat/ADVISORY.md) cover 12 scenarios, 35 ordered findings and 29 rejected inputs. JavaScript cannot distinguish an integer from an integral float.
+- Added a [portable recipe](docs/recipes.md). Local registries own model bindings, destinations and prompts. Verified 16 settings against three events each using [both runners](compat/README.md). The website records these exact outcomes. No browser-side inference or provider credentials.
+- Added [SQLiteInbox](docs/durable.md), bounded [worker](docs/worker.md) polling and a read-only trend report. Persisted fields need explicit approval. Remote processing and repeat attempts default off. SQLite writes are synchronous, plaintext and restricted to a single host.
+- Compared [local Qwen](benchmarks/providers.md) on 12 distinct synthetic examples over three passes. The model added no detections beyond the guard. One additional Node smoke request reached the same local model. Cloud was disabled and the temporary service was stopped. No hosted inference. Jev and Gemini Decisions are covered by simulated transports in both languages.
+- Installed the 0.2.0a2 wheel and the Node alpha.2 tarball locally. Verified all six Node package entry points and the worker demo. Python 3.14 passed 239 engine tests plus three parent workspace pilot tests. Node 26 passed 115 tests, including loopback Express, with strict TypeScript compilation. The reference benchmark passed 27 middleware checks. See [release checks](docs/integration-checks.md).

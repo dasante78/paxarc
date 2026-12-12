@@ -11,10 +11,10 @@ flowchart TD
   R -->|Protect and matched| B[Guard returns 403 or 429]
   F -->|Response starts| E[Local event]
   B --> E
-  C[Typed Python signals] --> V{Validate and filter}
+  C[Typed application signals] --> V{Validate and filter}
   V -->|Log fields| E
   E --> D[Recent events or configured sink]
-  E -->|Reduced Python event| Q[Bounded inbox]
+  E -->|Reduced observation| Q[In-memory inbox or Python SQLite]
   V -->|Reviewer fields| Q
   Q -->|Explicit drain| Y[Pipeline with call and time limits]
   Y --> Z[0 Recorded guard reason]
@@ -25,6 +25,9 @@ flowchart TD
   Y --> N[4 Offline reviewer]
   Z & J & K & U & I & N --> W[Structured findings]
   W --> HN[Operator review]
+  W -. SQLite .-> TR[Offline trend report]
+  TR --> HN
+  RC[Recipe + trusted local registry] --> Y
   D -. Demo JSONL .-> M[Optional offline review]
   D -. Explicit reduced export .-> O[Optional private pilot]
   S[Synthetic cases] --> X[PaxBench]
@@ -41,6 +44,6 @@ The package runs inside each worker. The website distributes examples and reads 
 
 ## Data contract
 
-The Python and Node guards emit events with `schema_version` equal to `1.0`, a timestamp, keyed actor pseudonym, route bucket, HTTP status, request and failure counts, reason, action, retry seconds and a signals mapping. Python can read trusted older demo records missing the version and mapping. Node always emits an empty mapping. The runtimes use independent keys and clocks. Compare behavior with [fixtures](compat/README.md) instead of comparing actor identifiers.
+The Python and Node guards emit events with `schema_version` equal to `1.0`, a timestamp, keyed actor pseudonym, route bucket, HTTP status, request and failure counts, reason, action, retry seconds and a signals mapping. Python can read trusted older demo records missing the version and mapping. Both runtimes retain only approved log fields in this mapping. The runtimes use independent keys and clocks. Compare behavior with [fixtures](compat/README.md) instead of comparing actor identifiers.
 
-The Python [inbox](docs/inbox.md) and [pipeline](docs/pipeline.md) are opt-in. Choose stages in configuration order or review independently in parallel. Layers describe roles. System 4 runs a supplied reviewer on an individual event. Scheduling, persistence and multi-event analysis remain application responsibilities. [Findings](docs/findings.md) can disagree. The summary keeps suspicious evidence visible and cannot write policy.
+The Python [inbox](docs/inbox.md), [pipeline](docs/pipeline.md) and [Node equivalents](sdk/js/PIPELINE.md) are opt-in. Choose stages in configuration order or review independently in parallel. Layers describe roles. System 4 runs a supplied reviewer on an individual event. Python also supports a [durable local queue](docs/durable.md), bounded polling and [offline trend reports](docs/worker.md). [Findings](docs/findings.md) can disagree. The summary keeps suspicious evidence visible and cannot write policy.

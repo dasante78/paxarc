@@ -1,6 +1,6 @@
 {
   "name": "@paxarc/basic",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "private": true,
   "description": "Local Paxarc Basic middleware for Express and Fastify",
   "license": "Apache-2.0",
@@ -13,6 +13,22 @@
     "./fastify": {
       "types": "./fastify.d.ts",
       "import": "./fastify.js"
+    },
+    "./contracts": {
+      "types": "./contracts.d.ts",
+      "import": "./contracts.js"
+    },
+    "./pipeline": {
+      "types": "./pipeline.d.ts",
+      "import": "./pipeline.js"
+    },
+    "./models": {
+      "types": "./models.d.ts",
+      "import": "./models.js"
+    },
+    "./recipe": {
+      "types": "./recipe.d.ts",
+      "import": "./recipe.js"
     }
   },
   "types": "./index.d.ts",
@@ -23,10 +39,21 @@
     "index.d.ts",
     "fastify.d.ts",
     "fastify.js",
-    "FASTIFY.md"
+    "FASTIFY.md",
+    "contracts.js",
+    "contracts.d.ts",
+    "CONTRACTS.md",
+    "pipeline.js",
+    "pipeline.d.ts",
+    "PIPELINE.md",
+    "models.js",
+    "models.d.ts",
+    "MODELS.md",
+    "recipe.js",
+    "recipe.d.ts"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20.3"
   },
   "scripts": {
     "test": "node --test",

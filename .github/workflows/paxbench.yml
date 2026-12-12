@@ -29,6 +29,8 @@ jobs:
         run: |
           python -m compat.export --check
           python -m paxarc.routing_bench
+          python -m paxarc.worker --demo
+          python -m compat.replay --all | node sdk/js/replay.js --check
   javascript:
     runs-on: ubuntu-latest
     timeout-minutes: 8

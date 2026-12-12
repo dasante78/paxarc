@@ -26,3 +26,21 @@ const fastifyGuard = installFastify(fastify, {
 });
 const fastifyHistory: readonly GuardEvent[] = fastifyGuard.events;
 fastifyGuard.reset();
+
+import { SignalSchema, summarize } from "@paxarc/basic/contracts";
+import { Pipeline, ReviewInbox, Statistics } from "@paxarc/basic/pipeline";
+import { ChatModel, GeminiDecisionModel } from "@paxarc/basic/models";
+const inbox = new ReviewInbox();
+createGuard({ signalSchema: new SignalSchema([{name:"batch",kind:"bool"}]),
+  signalProvider: () => ({ batch: true }), inbox });
+const stack = new Pipeline([
+  {layer:"1",source:"volume",model:new Statistics()},
+  {layer:"1.5",source:"gemini",model:new GeminiDecisionModel(),destination:"remote"},
+  {layer:"2",source:"chat",model:new ChatModel("https://example.org/chat","test"),destination:"remote",when:"uncertain"}
+]);
+inbox.drain(stack).then(rows=>rows.map(summarize));
+import { loadRecipe, type Reviewer } from "@paxarc/basic/recipe";
+const approved: Reviewer = { layer:"1",model:new Statistics() };
+loadRecipe({schema_version:"1.0",strategy:"cascade",timeout:1,max_calls:1,stages:[
+  {layer:"1",source:"volume",when:"always"},
+]}, {volume:approved});
