@@ -1,18 +1,18 @@
-[![Paxarc — Runtime defense for your APIs. Python and Node.js middleware.](docs/paxarc.png)](https://paxarc-web.vercel.app/)
+[![Paxarc — Runtime defense for your APIs. Python and Node.js middleware.](docs/paxarc.png)](https://paxarc.com/)
 
-[**Try the Playground**](https://paxarc-web.vercel.app/playground/) · [Quickstart](#first-five-minutes) · [Profiles](https://paxarc-web.vercel.app/#hub) · [Architecture](ARCHITECTURE.md) · [Benchmark results](https://paxarc-web.vercel.app/#labs)
+[**Try the Playground**](https://paxarc.com/playground/) · [Quickstart](#first-five-minutes) · [Profiles](https://paxarc.com/hub/) · [Architecture](ARCHITECTURE.md) · [Benchmark results](https://paxarc.com/labs/)
 
 # Paxarc Basic
 
 Paxarc is open-source middleware for Python and Node.js APIs. It counts requests and failed sign-ins, checks access decisions supplied by your app, and records which rule fired. Start in **Monitor** to see what a policy would block while your application keeps answering requests.
 
-**Try one decision in your browser.** [Compare request six](https://paxarc-web.vercel.app/playground/#second=rules-only&other=protect) after five failed sign-ins. The reader now has a valid session. In Monitor, the app returns **200**. In Protect, the same history triggers a **429** before the app runs. Change the failure limit and replay the same traffic to see who would be affected.
+**Try one decision in your browser.** [Compare request six](https://paxarc.com/playground/#second=rules-only&other=protect) after five failed sign-ins. The reader now has a valid session. In Monitor, the app returns **200**. In Protect, the same history triggers a **429** before the app runs. Change the failure limit and replay the same traffic to see who would be affected.
 
 | What you want to do | Where to start |
 | --- | --- |
-| See why a request was flagged | Inspect the action, reason and counters in the [event replay](https://paxarc-web.vercel.app/#engine). |
-| Choose a policy | Compare [eight starter profiles](https://paxarc-web.vercel.app/#hub) or tune a fixed window in the Playground. |
-| Review selected events | [Build a review recipe](https://paxarc-web.vercel.app/#specs/recipes) and replay it in Python or Node.js. Model findings are advisory. |
+| See why a request was flagged | Inspect the action, reason and counters in the [event replay](https://paxarc.com/engine/). |
+| Choose a policy | Compare [eight starter profiles](https://paxarc.com/hub/) or tune a fixed window in the Playground. |
+| Review selected events | [Build a review recipe](https://paxarc.com/specs/recipes/) and replay it in Python or Node.js. Model findings are advisory. |
 | Measure a change | Run [PaxBench](benchmarks/README.md) against 1,300 synthetic cases and check both detections and false flags. |
 
 Local enforcement needs no account, API key or model. This is an **Apache-2.0 public alpha** distributed from source. Keep application authorization in place. Counters are per process and reset on restart. Read the [operating limits](SECURITY.md) before evaluating it on a service.

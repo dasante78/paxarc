@@ -1,0 +1,8 @@
+include LICENSE PYPI.md
+recursive-include paxarc *.py *.json
+prune tests
+prune sdk
+prune benchmarks
+prune compat
+prune docs
+global-exclude *.py[cod] .DS_Store

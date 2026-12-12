@@ -51,3 +51,7 @@ The first alpha 2 CI run (49033979882) exposed a SQLite lock timeout in the two-
 ### Public alpha preparation
 
 Prepared the existing Apache-2.0 engine and SDKs for public source access. The README uses the Paxarc mark and gateway illustration, links to the browser replay and gives separate FastAPI and Express startup commands. See [integration checks](docs/integration-checks.md) for the test environment. These changes leave the runtime and fixtures at the 3b36ba4 baseline. Installation remains from the source checkout. No package registry release or hosted service is included.
+
+### Distribution preparation • 2026-12-12
+
+The Python package now uses a standalone PyPI description. The Node package includes the Apache license and explicitly targets the public npm registry with the alpha tag. Package and documentation links use paxarc.com. The runtime and versions are unchanged. See [distribution checks](docs/distribution.md). Local wheel, source and npm builds passed strict Twine checks for the two Python archives, the installed wheel passed PaxBench, and a fresh npm install loaded all six entry points. Registry publication requires authentication and separate verification.

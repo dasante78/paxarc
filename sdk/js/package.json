@@ -1,8 +1,7 @@
 {
   "name": "@paxarc/basic",
   "version": "0.2.0-alpha.2",
-  "private": true,
-  "description": "Local Paxarc Basic middleware for Express and Fastify",
+  "description": "Local API middleware for Express 5 and Fastify 5 with monitor mode, request limits, typed signals and optional offline review",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
@@ -65,5 +64,27 @@
     "express": "^5.0.0",
     "fastify": "^5.12.9",
     "typescript": "^5.9.0"
+  },
+  "homepage": "https://paxarc.com/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dasante78/paxarc.git",
+    "directory": "sdk/js"
+  },
+  "bugs": {
+    "url": "https://github.com/dasante78/paxarc/issues"
+  },
+  "keywords": [
+    "api-security",
+    "express",
+    "fastify",
+    "rate-limiting",
+    "middleware",
+    "typescript"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "alpha",
+    "registry": "https://registry.npmjs.org/"
   }
 }

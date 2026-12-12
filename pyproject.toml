@@ -8,13 +8,22 @@ version = "0.2.0a2"
 description = "Monitor API traffic, replay access decisions and enforce local request limits in ASGI and WSGI apps"
 requires-python = ">=3.11"
 license = "Apache-2.0"
-readme = "README.md"
+readme = "PYPI.md"
+keywords = ["api", "middleware", "asgi", "wsgi", "rate-limiting", "fastapi"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3",
+    "Topic :: Internet :: WWW/HTTP",
+]
 
 [project.urls]
-Homepage = "https://paxarc-web.vercel.app/"
+Homepage = "https://paxarc.com/"
 Repository = "https://github.com/dasante78/paxarc"
-Documentation = "https://paxarc-web.vercel.app/#docs"
+Documentation = "https://paxarc.com/docs/"
 Issues = "https://github.com/dasante78/paxarc/issues"
+
+Changelog = "https://paxarc.com/releases/"
+Benchmarks = "https://paxarc.com/labs/"
 
 [project.optional-dependencies]
 decision = ["typesafe-sdk>=0.7.6,<0.8"]
