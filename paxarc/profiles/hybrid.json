@@ -1,0 +1,11 @@
+{
+  "id": "hybrid",
+  "version": "1.0",
+  "title": "Hybrid cascade",
+  "summary": "Escalate uncertain first-pass results for a second opinion.",
+  "limit": 120,
+  "failures": 5,
+  "window": 60,
+  "review": "cascade",
+  "prompt": "Consider both shared clients and automated activity. Mark uncertain patterns for review."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "local-reasoning",
+  "version": "1.0",
+  "title": "Deep review",
+  "summary": "Review sensitive operations offline with a reasoning model.",
+  "limit": 80,
+  "failures": 4,
+  "window": 60,
+  "review": "reasoning",
+  "prompt": "Check whether the observed outcome supports a policy concern. Flag ambiguous cases for review."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "api-service",
+  "version": "1.0",
+  "title": "API service",
+  "summary": "Set a higher request allowance for machine clients.",
+  "limit": 300,
+  "failures": 8,
+  "window": 60,
+  "review": "statistics",
+  "prompt": "Check for volume outside machine client norms."
+}

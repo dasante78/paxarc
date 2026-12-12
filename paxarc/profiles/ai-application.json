@@ -1,0 +1,11 @@
+{
+  "id": "ai-application",
+  "version": "1.0",
+  "title": "AI application",
+  "summary": "Watch expensive inference endpoints with a smaller request budget.",
+  "limit": 30,
+  "failures": 4,
+  "window": 60,
+  "review": "cascade",
+  "prompt": "Review repeated inference requests for unusual consumption. Distinguish batch work from misuse."
+}

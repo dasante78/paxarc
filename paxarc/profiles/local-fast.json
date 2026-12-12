@@ -1,0 +1,11 @@
+{
+  "id": "local-fast",
+  "version": "1.0",
+  "title": "Fast triage",
+  "summary": "Use a small local model to review bursts and failed sign-ins.",
+  "limit": 120,
+  "failures": 5,
+  "window": 60,
+  "review": "fast",
+  "prompt": "Review the counts for repeated access failures. Allow room for user error."
+}

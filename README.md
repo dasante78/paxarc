@@ -1,0 +1,45 @@
+# Paxarc Basic
+
+Experimental Apache-2.0 runtime defense for Python ASGI services. Start with local observations, replay synthetic events and review selected signals with optional models. No account, key, network call or model required for enforcement.
+
+## First five minutes
+
+From a checkout with Python 3.11 or newer, in a virtual environment
+
+```sh
+python -m pip install '.[fastapi,test]'
+paxarc init
+paxarc demo
+```
+
+Visit http://127.0.0.1:8040/private a few times and open http://127.0.0.1:8040/ for recent activity. From another terminal in the same environment run `paxarc dashboard` or `paxarc review cpu-light`. The demo writes local JSON lines in .paxarc and exposes recent demo data on loopback. Only use synthetic traffic there. Stop it with Ctrl+C. Run `paxarc demo --protect` for a temporary enforcement test. This affects only the local demo.
+
+## Add a guard to FastAPI
+
+```python
+from fastapi import FastAPI
+from paxarc import Policy, protect
+
+app = FastAPI()
+guard = protect(app, Policy.from_profile("fastapi-saas", sensitive=("/billing",)))
+```
+
+Run the standalone example with `uvicorn examples.app:app --no-proxy-headers`. The SDK accepts an explicit Policy and never reads the demo config. Set mode to "alert" to log suspicious activity or "protect" to enforce. Start in monitor mode. Inspect guard.events (last 1,000 events), or supply a fast, nonblocking sink(event) that queues records for your own storage. The built-in log is volatile. Sink errors are logged and do not interrupt requests. Request bodies, headers and query strings stay outside the event schema.
+
+Each configured sensitive path has its own fixed window. Other paths share one per principal. After the configured request allowance or count of observed 401/403 responses, additional requests in that window return 429 and Retry-After in protect mode. guard.reset() clears windows with a reset event. To disable enforcement, switch back to monitor and restart.
+
+Optional trusted hooks on protect include principal(scope) for a verified stable user or session ID, and denied(scope) for an application-owned boolean authorization decision (True yields 403 in protect mode). Supply both from trusted middleware that runs first. Normal FastAPI dependencies run too late for these hooks. Keep your own authorization in place. Never use a client-supplied identity. Without a principal the guard uses the ASGI peer address. Configure trusted proxies upstream carefully. Shared addresses can cause false positives. The guard keeps 10,000 buckets per process by default. Eviction, restarts and multiple workers change effective limits. This alpha is unsuitable as the sole control.
+
+## Profiles and offline review
+
+`paxarc profiles` lists bundled profiles. `paxarc profiles hybrid` shows the full record. Use `paxarc init --profile hybrid` in a new demo folder. To use downloaded JSON, review it and call paxarc.profiles.parse on the text, then explicitly copy approved limit, failures and window values into Policy. Profiles cannot select a network destination, install code or grant blocking permission. See [profile format](PROFILE.md).
+
+`paxarc analyze openapi.json` extracts a local route inventory from a JSON OpenAPI document. Review .paxarc/routes.json before configuring sensitive paths. The security indicator is a declaration hint only. No policy is activated automatically.
+
+`paxarc review hybrid --limit 5` sends at most five flagged demo events to the configured fast endpoint, escalating uncertain results to a configured reasoning model. Each receives the chosen profile prompt, status, counts, window size and sensitive flag. Set PAX_FAST_URL to an exact operator-approved endpoint such as http://127.0.0.1:11434/api/chat and PAX_FAST_MODEL to an installed model name. For OpenAI-compatible JSON chat use an HTTPS chat completions URL and optional PAX_FAST_TOKEN. PAX_DEEP_URL, PAX_DEEP_MODEL and PAX_DEEP_TOKEN configure the second stage. Hosted inference may incur charges. Never commit tokens. An absent or incompatible provider reports unavailable. Models implement analyze(signals, prompt) and return normal, suspicious or uncertain. Review is offline from the request path and has no action permissions.
+
+## PaxBench
+
+Run `paxarc bench > results.json` and `python -m pytest`. Version 0.1 replays 1,300 seeded synthetic snapshots across document ownership, checkout failures and API consumption. Each row counts flagged positives and false flags. Volume checks more than 120 requests, rules add 5 failures or explicit ownership denial, statistics add a one-sided three-sigma check with assumed mean 40 and deviation 15. The generator includes benign bursts and low-signal positives. These correlated toy labels do not measure production prevention or model quality. No WAF or LLM is evaluated. See paxarc/bench.py for the full generator.
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)

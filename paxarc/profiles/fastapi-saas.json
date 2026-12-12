@@ -1,0 +1,11 @@
+{
+  "id": "fastapi-saas",
+  "version": "1.0",
+  "title": "FastAPI SaaS",
+  "summary": "Separate sensitive routes and review repeated permission failures.",
+  "limit": 100,
+  "failures": 4,
+  "window": 60,
+  "review": "fast",
+  "prompt": "Evaluate access failures in a multi-tenant API. Never infer ownership from frequency."
+}

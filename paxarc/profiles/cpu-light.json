@@ -1,0 +1,11 @@
+{
+  "id": "cpu-light",
+  "version": "1.0",
+  "title": "CPU light",
+  "summary": "Flag unusual request counts using a local statistical baseline.",
+  "limit": 90,
+  "failures": 5,
+  "window": 60,
+  "review": "statistics",
+  "prompt": "Compare volume with the expected baseline."
+}
