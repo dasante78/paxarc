@@ -1,6 +1,6 @@
 # Paxarc Basic for Node.js
 
-Private ESM alpha for Express 5 and [Fastify 5](FASTIFY.md). The guard makes
+Open-source ESM alpha for Express 5 and [Fastify 5](FASTIFY.md). The guard makes
 decisions locally with Node.js built-ins. It needs no model, account or network
 service. Each guard keeps its own counters.
 
@@ -13,7 +13,7 @@ Start with [typed inputs](CONTRACTS.md) and the [in-memory pipeline](PIPELINE.md
 From `sdk/js` in the checkout, use Node.js 20.3 or newer and run
 
 ```sh
-npm ci
+npm ci --ignore-scripts
 npm run demo
 ```
 

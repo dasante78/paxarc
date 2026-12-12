@@ -5,10 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "paxarc"
 version = "0.2.0a2"
-description = "Local runtime defense for ASGI and WSGI applications"
+description = "Monitor API traffic, replay access decisions and enforce local request limits in ASGI and WSGI apps"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 readme = "README.md"
+
+[project.urls]
+Homepage = "https://paxarc-web.vercel.app/"
+Repository = "https://github.com/dasante78/paxarc"
+Documentation = "https://paxarc-web.vercel.app/#docs"
+Issues = "https://github.com/dasante78/paxarc/issues"
 
 [project.optional-dependencies]
 decision = ["typesafe-sdk>=0.7.6,<0.8"]

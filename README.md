@@ -1,8 +1,62 @@
+[![Paxarc — Runtime defense for your APIs. Python and Node.js middleware.](docs/paxarc.png)](https://paxarc-web.vercel.app/)
+
+[**Try the Playground**](https://paxarc-web.vercel.app/playground/) · [Quickstart](#first-five-minutes) · [Profiles](https://paxarc-web.vercel.app/#hub) · [Architecture](ARCHITECTURE.md) · [Benchmark results](https://paxarc-web.vercel.app/#labs)
+
 # Paxarc Basic
 
-Experimental Apache-2.0 runtime defense for Python ASGI and WSGI services and Node.js applications. Start with local observations, replay synthetic events and review selected signals with optional models. No account, key, network call or model required for enforcement.
+Paxarc is open-source middleware for Python and Node.js APIs. It counts requests and failed sign-ins, checks access decisions supplied by your app, and records which rule fired. Start in **Monitor** to see what a policy would block while your application keeps answering requests.
 
-[Architecture diagram](ARCHITECTURE.md) · [Benchmark guide](benchmarks/README.md)
+**Try one decision in your browser.** [Compare request six](https://paxarc-web.vercel.app/playground/#second=rules-only&other=protect) after five failed sign-ins. The reader now has a valid session. In Monitor, the app returns **200**. In Protect, the same history triggers a **429** before the app runs. Change the failure limit and replay the same traffic to see who would be affected.
+
+| What you want to do | Where to start |
+| --- | --- |
+| See why a request was flagged | Inspect the action, reason and counters in the [event replay](https://paxarc-web.vercel.app/#engine). |
+| Choose a policy | Compare [eight starter profiles](https://paxarc-web.vercel.app/#hub) or tune a fixed window in the Playground. |
+| Review selected events | [Build a review recipe](https://paxarc-web.vercel.app/#specs/recipes) and replay it in Python or Node.js. Model findings are advisory. |
+| Measure a change | Run [PaxBench](benchmarks/README.md) against 1,300 synthetic cases and check both detections and false flags. |
+
+Local enforcement needs no account, API key or model. This is an **Apache-2.0 public alpha** distributed from source. Keep application authorization in place. Counters are per process and reset on restart. Read the [operating limits](SECURITY.md) before evaluating it on a service.
+
+## First five minutes
+
+Clone the repository and choose either runtime. These commands use a POSIX shell.
+
+```sh
+git clone https://github.com/dasante78/paxarc.git
+cd paxarc
+```
+
+### Python 3.11+ with FastAPI
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install '.[fastapi]'
+paxarc init --profile rules-only
+paxarc demo
+```
+
+### Node.js 20.3+ with Express 5
+
+```sh
+cd sdk/js
+npm ci --ignore-scripts
+npm run demo
+```
+
+### Read the first decision
+
+With one demo running, use a second terminal to send six requests within a minute.
+
+```sh
+for i in 1 2 3 4 5 6; do
+  curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8040/private
+done
+```
+
+The demo route always returns **401** when reached. Look at the [Python event viewer](http://127.0.0.1:8040/) or the Node terminal. Request six records `would_block` with reason `auth_limit`. All six responses still come from the app.
+
+Stop with Ctrl+C. To try enforcement locally, restart with `paxarc demo --protect` or `npm run demo -- --protect` and repeat. The sixth response becomes **429**. Restart without the flag to return to Monitor. Use synthetic traffic only. The Python demo writes events to `.paxarc/` and shows recent activity on loopback.
 
 ## Choose an integration
 
@@ -14,7 +68,7 @@ Experimental Apache-2.0 runtime defense for Python ASGI and WSGI services and No
 | Express 5 | `app.use(createGuard().middleware)` | [Node and TypeScript](sdk/js/README.md) |
 | Fastify 5 | `installFastify(app)` | [Fastify hooks](sdk/js/FASTIFY.md) |
 
-Both runtimes implement local rules and advisory review. Python supports [typed signals](docs/signals.md), a [bounded inbox](docs/inbox.md), [composable reviews](docs/pipeline.md), [Jev](docs/decision.md) and [structured findings](docs/findings.md). The JavaScript SDK is installed from the checkout. The packages are private alpha builds.
+Both runtimes implement local rules and advisory review. Python supports [typed signals](docs/signals.md), a [bounded inbox](docs/inbox.md), [composable reviews](docs/pipeline.md), [Jev](docs/decision.md) and [structured findings](docs/findings.md). Install the JavaScript SDK from the checkout. Both SDKs are available from GitHub.
 
 ### Try review without any service
 
@@ -27,18 +81,6 @@ python -m paxarc.worker --demo
 ```
 
 For Node see [signals and findings](sdk/js/CONTRACTS.md), [pipeline](sdk/js/PIPELINE.md) and [model clients](sdk/js/MODELS.md). Both languages support Jev, Gemini Decisions, Ollama and compatible chat endpoints. The hosted decision adapters are tested with simulated responses. See the [real local Qwen measurement](benchmarks/providers.md) and [shared advisory checks](compat/ADVISORY.md).
-
-## First five minutes
-
-From a checkout with Python 3.11 or newer, in a virtual environment
-
-```sh
-python -m pip install '.[fastapi,test]'
-paxarc init
-paxarc demo
-```
-
-Visit http://127.0.0.1:8040/private a few times and open http://127.0.0.1:8040/ for recent activity. From another terminal in the same environment run `paxarc dashboard` or `paxarc review cpu-light`. The demo writes local JSON lines in .paxarc and exposes recent demo data on loopback. Only use synthetic traffic there. Stop it with Ctrl+C. Run `paxarc demo --protect` for a temporary enforcement test. This affects only the local demo.
 
 ## Add a guard to FastAPI
 
@@ -66,7 +108,7 @@ Optional trusted hooks on protect include principal(scope) for a verified stable
 
 ## PaxBench
 
-Run `paxarc bench --check --timing > results.json` and `python -m pytest`. Version 0.2 adds middleware sequences, profile comparisons and optional in-memory timings. The original experiment replays 1,300 seeded synthetic snapshots across document ownership, checkout failures and API consumption. Each row counts flagged positives and false flags. Volume checks more than 120 requests, rules add 5 failures or explicit ownership denial, statistics add a one-sided three-sigma check with assumed mean 40 and deviation 15. The generator includes benign bursts and low-signal positives. These correlated toy labels do not measure production prevention or model quality. No WAF or LLM is evaluated. See paxarc/bench.py for the full generator.
+From the repository root, install the test dependencies with `python -m pip install ".[fastapi,test,decision]"`. Run `paxarc bench --check --timing > results.json` and `python -m pytest`. Version 0.2 adds middleware sequences, profile comparisons and optional in-memory timings. The original experiment replays 1,300 seeded synthetic snapshots across document ownership, checkout failures and API consumption. Each row counts flagged positives and false flags. Volume checks more than 120 requests, rules add 5 failures or explicit ownership denial, statistics add a one-sided three-sigma check with assumed mean 40 and deviation 15. The generator includes benign bursts and low-signal positives. These correlated toy labels do not measure production prevention or model quality. No WAF or LLM is evaluated. See paxarc/bench.py for the full generator.
 
 [Cross-runtime replay](compat/README.md) · [Routing experiment](benchmarks/routing.md) · [Build log](BUILD_LOG.md) · [Release checks](docs/integration-checks.md)
 

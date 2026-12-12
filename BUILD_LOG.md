@@ -47,3 +47,7 @@ Starting from 6b3f863. Work in progress for 0.2.0a2. Added an optional Gemini De
 ### Linux CI follow-up
 
 The first alpha 2 CI run (49033979882) exposed a SQLite lock timeout in the two-writer test despite a local pass. Added per-path FIFO admission inside a process so a burst of new transactions cannot overtake an older waiter. SQLite still arbitrates other processes. The 250 ms budget is shared between local queuing and the SQLite busy timeout. A blocked database can still reject submissions. Added local and external contention tests, verified recovery without partial writes, repeated the original test 30 times locally, and reran all 241 engine tests.
+
+### Public alpha preparation
+
+Prepared the existing Apache-2.0 engine and SDKs for public source access. The README uses the Paxarc mark and gateway illustration, links to the browser replay and gives separate FastAPI and Express startup commands. See [integration checks](docs/integration-checks.md) for the test environment. These changes leave the runtime and fixtures at the 3b36ba4 baseline. Installation remains from the source checkout. No package registry release or hosted service is included.
