@@ -1,6 +1,8 @@
 import json
 import sys
+
 import pytest
+
 from paxarc.cli import main
 
 

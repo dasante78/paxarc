@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paxarc"
-version = "0.1.0a1"
+version = "0.1.0a2"
 description = "Local runtime defense for ASGI applications"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -21,4 +21,4 @@ paxarc = "paxarc.cli:main"
 packages = ["paxarc"]
 
 [tool.setuptools.package-data]
-paxarc = ["profiles/*.json"]
+paxarc = ["profiles/*.json", "baseline.json"]

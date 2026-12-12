@@ -4,7 +4,7 @@ import os
 from dataclasses import asdict
 from pathlib import Path
 
-from .bench import run
+from .bench import suite
 from .engine import Event, Policy
 from .profiles import available, profile
 from .review import ChatModel, review
@@ -18,7 +18,13 @@ def main():
     )
     commands.add_parser("analyze").add_argument("spec", type=Path)
     commands.add_parser("profiles").add_argument("name", nargs="?", choices=available())
-    commands.add_parser("bench")
+    bench = commands.add_parser("bench")
+    bench.add_argument(
+        "--check", action="store_true", help="Fail on benchmark regressions"
+    )
+    bench.add_argument(
+        "--timing", action="store_true", help="Measure in-memory ASGI latency"
+    )
     commands.add_parser("dashboard")
     commands.add_parser("demo").add_argument("--protect", action="store_true")
     r = commands.add_parser("review")
@@ -32,7 +38,20 @@ def main():
         print(json.dumps(obj, indent=2))
 
     if args.cmd == "bench":
-        return show(run())
+        import logging
+
+        # Keep simulated alerts out of application logs.
+        logger = logging.getLogger("paxarc")
+        previous = logger.disabled
+        try:
+            logger.disabled = True
+            report = suite(args.timing)
+        finally:
+            logger.disabled = previous
+        show(report)
+        if args.check and report["regressions"]:
+            parser.exit(1, "\n".join(report["regressions"]) + "\n")
+        return
     if args.cmd == "profiles":
         return show(profile(args.name) if args.name else available())
     root = Path(".paxarc")

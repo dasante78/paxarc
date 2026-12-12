@@ -2,6 +2,8 @@
 
 Experimental Apache-2.0 runtime defense for Python ASGI services. Start with local observations, replay synthetic events and review selected signals with optional models. No account, key, network call or model required for enforcement.
 
+[Architecture diagram](ARCHITECTURE.md) · [Benchmark guide](benchmarks/README.md)
+
 ## First five minutes
 
 From a checkout with Python 3.11 or newer, in a virtual environment
@@ -40,6 +42,6 @@ Optional trusted hooks on protect include principal(scope) for a verified stable
 
 ## PaxBench
 
-Run `paxarc bench > results.json` and `python -m pytest`. Version 0.1 replays 1,300 seeded synthetic snapshots across document ownership, checkout failures and API consumption. Each row counts flagged positives and false flags. Volume checks more than 120 requests, rules add 5 failures or explicit ownership denial, statistics add a one-sided three-sigma check with assumed mean 40 and deviation 15. The generator includes benign bursts and low-signal positives. These correlated toy labels do not measure production prevention or model quality. No WAF or LLM is evaluated. See paxarc/bench.py for the full generator.
+Run `paxarc bench --check --timing > results.json` and `python -m pytest`. Version 0.2 adds middleware sequences, profile comparisons and optional in-memory timings. The original experiment replays 1,300 seeded synthetic snapshots across document ownership, checkout failures and API consumption. Each row counts flagged positives and false flags. Volume checks more than 120 requests, rules add 5 failures or explicit ownership denial, statistics add a one-sided three-sigma check with assumed mean 40 and deviation 15. The generator includes benign bursts and low-signal positives. These correlated toy labels do not measure production prevention or model quality. No WAF or LLM is evaluated. See paxarc/bench.py for the full generator.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
