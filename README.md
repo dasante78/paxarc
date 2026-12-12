@@ -58,6 +58,17 @@ The demo route always returns **401** when reached. Look at the [Python event vi
 
 Stop with Ctrl+C. To try enforcement locally, restart with `paxarc demo --protect` or `npm run demo -- --protect` and repeat. The sixth response becomes **429**. Restart without the flag to return to Monitor. Use synthetic traffic only. The Python demo writes events to `.paxarc/` and shows recent activity on loopback.
 
+## Compare a proposed rule
+
+After stopping the Python demo, run a paired experiment with synthetic traffic.
+
+```sh
+paxarc compare
+paxarc compare --base rules-only --candidate 120/4/60 --json
+```
+
+The first command compares Rules only with FastAPI SaaS in Protect mode. Across 220 final requests, the candidate stopped 7 more that should stop and 10 more that should reach the app. The second command isolates a single change, lowering the failure limit to four. [Explore 30 configurations](https://paxarc.com/labs/) or [inspect the workload and limitations](benchmarks/policies.md).
+
 ## Choose an integration
 
 | Application | Guard | Guide |
@@ -89,7 +100,7 @@ from fastapi import FastAPI
 from paxarc import Policy, protect
 
 app = FastAPI()
-guard = protect(app, Policy.from_profile("fastapi-saas", sensitive=("/billing",)))
+guard = protect(app, Policy.from_profile("rules-only", sensitive=("/billing",)))
 ```
 
 Run the standalone example with `uvicorn examples.app:app --no-proxy-headers`. The SDK accepts an explicit Policy and never reads the demo config. Set mode to "alert" to log suspicious activity or "protect" to enforce. Start in monitor mode. Inspect guard.events (last 1,000 events), or supply a fast, nonblocking sink(event) that queues records for your own storage. The built-in log is volatile. Sink errors are logged and do not interrupt requests. Request bodies, headers and query strings stay outside the event schema.

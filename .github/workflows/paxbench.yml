@@ -28,6 +28,7 @@ jobs:
       - name: Verify the portable reference and offline routing
         run: |
           python -m compat.export --check
+          python -m compat.policies | node compat/policies.mjs
           python -m paxarc.routing_bench
           python -m paxarc.worker --demo
           python -m compat.replay --all | node sdk/js/replay.js --check

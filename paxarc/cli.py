@@ -32,11 +32,45 @@ def main():
     r.add_argument(
         "--limit", type=int, default=10, choices=range(1, 101), metavar="1..100"
     )
+    comparison = commands.add_parser(
+        "compare", help="Replay synthetic requests across two Protect policies"
+    )
+    for flag in ("base", "candidate"):
+        comparison.add_argument(
+            "--" + flag, help="Profile name or requests/failures/seconds"
+        )
+    comparison.add_argument(
+        "--json", action="store_true", help="Print structured changes"
+    )
+    comparison.add_argument(
+        "--matrix",
+        action="store_true",
+        help="Export the full configuration grid as JSON",
+    )
     args = parser.parse_args()
 
     def show(obj):
         print(json.dumps(obj, indent=2))
 
+    if args.cmd == "compare":
+        from .compare import compare, describe, matrix
+
+        if args.matrix:
+            if args.base is not None or args.candidate is not None:
+                parser.error("--matrix cannot be combined with a policy selection")
+            return show(matrix())
+        try:
+            report = compare(
+                "rules-only" if args.base is None else args.base,
+                "fastapi-saas" if args.candidate is None else args.candidate,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.json:
+            return show(report)
+        for line in describe(report):
+            print(line)
+        return
     if args.cmd == "bench":
         import logging
 

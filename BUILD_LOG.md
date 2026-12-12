@@ -55,3 +55,7 @@ Prepared the existing Apache-2.0 engine and SDKs for public source access. The R
 ### Distribution preparation • 2026-12-12
 
 The Python package now uses a standalone PyPI description. The Node package includes the Apache license and explicitly targets the public npm registry with the alpha tag. Package and documentation links use paxarc.com. The runtime and versions are unchanged. See [distribution checks](docs/distribution.md). Local wheel, source and npm builds passed strict Twine checks for the two Python archives, the installed wheel passed PaxBench, and a fresh npm install loaded all six entry points. Registry publication requires authentication and separate verification.
+
+### 2026-12-12 · Paired policy experiments
+
+Added the compare CLI, synthetic policy-1 matrix, pinned regression test and Node parity runner. The original flag study remains separate. See benchmarks/policies.md for assumptions and commands. Local checks passed for 251 Python and 115 Node tests, TypeScript, existing PaxBench and portable recipes. All 6,600 final Protect decisions matched across ASGI and Node core. No live traffic or measured production performance. Refresh the website snapshot from a clean engine commit.

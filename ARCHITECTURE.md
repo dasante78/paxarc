@@ -47,3 +47,7 @@ The package runs inside each worker. The website distributes examples and reads 
 The Python and Node guards emit events with `schema_version` equal to `1.0`, a timestamp, keyed actor pseudonym, route bucket, HTTP status, request and failure counts, reason, action, retry seconds and a signals mapping. Python can read trusted older demo records missing the version and mapping. Both runtimes retain only approved log fields in this mapping. The runtimes use independent keys and clocks. Compare behavior with [fixtures](compat/README.md) instead of comparing actor identifiers.
 
 The Python [inbox](docs/inbox.md), [pipeline](docs/pipeline.md) and [Node equivalents](sdk/js/PIPELINE.md) are opt-in. Choose stages in configuration order or review independently in parallel. Layers describe roles. System 4 runs a supplied reviewer on an individual event. Python also supports a [durable local queue](docs/durable.md), bounded polling and [offline trend reports](docs/worker.md). [Findings](docs/findings.md) can disagree. The summary keeps suspicious evidence visible and cannot write policy.
+
+### Paired policy replay
+
+[Policy experiments](benchmarks/policies.md) send fixed synthetic schedules through fresh ASGI middleware instances. The benchmark records application entry and the response independently of rule labels. It never reads deployment config, runtime logs or model outputs. The Node core replays the same schedules in CI.
