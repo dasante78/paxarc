@@ -139,3 +139,29 @@ def test_chat_adapter(monkeypatch, ollama):
         )
         == "normal"
     )
+
+
+@pytest.mark.parametrize("enforce", [False, True])
+def test_demo_viewer_survives_sign_in_limit(monkeypatch, tmp_path, enforce):
+    import sys
+    import uvicorn
+    from paxarc.cli import main
+
+    def exercise(app, **options):
+        assert options["host"] == "127.0.0.1"
+        with TestClient(app) as client:
+            for _ in range(5):
+                assert client.get("/private").status_code == 401
+            assert client.get("/private").status_code == (429 if enforce else 401)
+            viewer = client.get("/")
+            assert viewer.status_code == 200
+            last = viewer.json()["recent"][-1]
+            assert last["reason"] == "auth_limit"
+            assert last["action"] == ("block" if enforce else "would_block")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(uvicorn, "run", exercise)
+    monkeypatch.setattr(
+        sys, "argv", ["paxarc", "demo"] + (["--protect"] if enforce else [])
+    )
+    main()

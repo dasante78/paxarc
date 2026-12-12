@@ -135,7 +135,10 @@ def main():
         mode = "protect" if args.protect else options.get("mode", "monitor")
         guard = protect(
             app,
-            Policy.from_profile(options.get("profile", "rules-only"), mode=mode),
+            # Keep the event viewer available when /private reaches its limit.
+            Policy.from_profile(
+                options.get("profile", "rules-only"), mode=mode, sensitive=("/private",)
+            ),
             sink=save,
         )
 

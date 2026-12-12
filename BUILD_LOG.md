@@ -59,3 +59,7 @@ The Python package now uses a standalone PyPI description. The Node package incl
 ### 2026-12-12 · Paired policy experiments
 
 Added the compare CLI, synthetic policy-1 matrix, pinned regression test and Node parity runner. The original flag study remains separate. See benchmarks/policies.md for assumptions and commands. Local checks passed for 251 Python and 115 Node tests, TypeScript, existing PaxBench and portable recipes. All 6,600 final Protect decisions matched across ASGI and Node core. No live traffic or measured production performance. Refresh the website snapshot from a clean engine commit.
+
+### 2026-12-12 · Demo event viewer
+
+A clean installed demo reproduced 429 on both /private and the event viewer after five failures in Protect mode. The demo now gives /private its own window. The SDK defaults are unchanged. The test in tests/test_engine.py exercises the demo app in both modes and verifies the latest event.
