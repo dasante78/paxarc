@@ -1,8 +1,20 @@
 # Paxarc Basic
 
-Experimental Apache-2.0 runtime defense for Python ASGI services. Start with local observations, replay synthetic events and review selected signals with optional models. No account, key, network call or model required for enforcement.
+Experimental Apache-2.0 runtime defense for Python ASGI and WSGI services and Node.js applications. Start with local observations, replay synthetic events and review selected signals with optional models. No account, key, network call or model required for enforcement.
 
 [Architecture diagram](ARCHITECTURE.md) · [Benchmark guide](benchmarks/README.md)
+
+## Choose an integration
+
+| Application | Guard | Guide |
+| --- | --- | --- |
+| FastAPI or Starlette | `protect(app)` | [Python adapters](docs/adapters.md) |
+| Flask | `install_flask(app)` | [Python adapters](docs/adapters.md) |
+| Django or generic callable | `wrap_asgi(application)` or `wrap_wsgi(application)` | [Python adapters](docs/adapters.md) |
+| Express 5 | `app.use(createGuard().middleware)` | [Node and TypeScript](sdk/js/README.md) |
+| Fastify 5 | `installFastify(app)` | [Fastify hooks](sdk/js/FASTIFY.md) |
+
+Both runtimes implement local rules. Python also supports [typed signals](docs/signals.md), a [bounded inbox](docs/inbox.md), [composable reviews](docs/pipeline.md), [Jev](docs/decision.md) and [structured findings](docs/findings.md). The JavaScript SDK is installed from the checkout. The packages are private alpha builds.
 
 ## First five minutes
 
@@ -43,5 +55,7 @@ Optional trusted hooks on protect include principal(scope) for a verified stable
 ## PaxBench
 
 Run `paxarc bench --check --timing > results.json` and `python -m pytest`. Version 0.2 adds middleware sequences, profile comparisons and optional in-memory timings. The original experiment replays 1,300 seeded synthetic snapshots across document ownership, checkout failures and API consumption. Each row counts flagged positives and false flags. Volume checks more than 120 requests, rules add 5 failures or explicit ownership denial, statistics add a one-sided three-sigma check with assumed mean 40 and deviation 15. The generator includes benign bursts and low-signal positives. These correlated toy labels do not measure production prevention or model quality. No WAF or LLM is evaluated. See paxarc/bench.py for the full generator.
+
+[Cross-runtime replay](compat/README.md) · [Routing experiment](benchmarks/routing.md) · [Build log](BUILD_LOG.md) · [Release checks](docs/integration-checks.md)
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)

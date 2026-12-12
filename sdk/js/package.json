@@ -1,0 +1,42 @@
+{
+  "name": "@paxarc/basic",
+  "version": "0.2.0-alpha.1",
+  "private": true,
+  "description": "Local Paxarc Basic middleware for Express and Fastify",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./fastify": {
+      "types": "./fastify.d.ts",
+      "import": "./fastify.js"
+    }
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "index.js",
+    "engine.js",
+    "common.d.ts",
+    "index.d.ts",
+    "fastify.d.ts",
+    "fastify.js",
+    "FASTIFY.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit --strict --module nodenext --target es2022 typecheck.ts",
+    "demo": "node example.js"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "express": "^5.0.0",
+    "fastify": "^5.12.9",
+    "typescript": "^5.9.0"
+  }
+}
