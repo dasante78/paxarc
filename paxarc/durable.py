@@ -6,9 +6,12 @@ import os
 import secrets
 import sqlite3
 import stat
+from collections import deque
 from contextlib import closing, contextmanager
 from pathlib import Path
-from time import time
+from threading import Condition, Lock
+from time import monotonic, time
+from weakref import WeakValueDictionary
 
 from .engine import Event
 from .findings import Finding
@@ -16,6 +19,56 @@ from .pipeline import Pipeline, _guard_finding
 from .signals import Signal, SignalSchema
 
 _DB_ID = int.from_bytes(b"PAX1", "big")
+
+
+_BUSY_SECONDS = 0.25
+
+
+class _WriterQueue:
+    """Prevent consecutive submissions from starving an older local writer."""
+
+    def __init__(self):
+        self.condition = Condition()
+        self.waiters = deque()
+
+    @contextmanager
+    def turn(self):
+        ticket = object()
+        deadline = monotonic() + _BUSY_SECONDS
+        with self.condition:
+            self.waiters.append(ticket)
+        try:
+            with self.condition:
+                ready = self.condition.wait_for(
+                    lambda: self.waiters[0] is ticket,
+                    timeout=max(0, deadline - monotonic()),
+                )
+                if not ready:
+                    raise sqlite3.OperationalError("Local inbox writer busy")
+            yield max(0, deadline - monotonic())
+        finally:
+            with self.condition:
+                self.waiters.remove(ticket)
+                self.condition.notify_all()
+
+
+def _reset_queues():
+    global _queues, _queues_lock
+    _queues = WeakValueDictionary()
+    _queues_lock = Lock()
+
+
+_reset_queues()
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_queues)
+
+
+def _writer_queue(uri):
+    with _queues_lock:
+        queue = _queues.get(uri)
+        if queue is None:
+            queue = _queues[uri] = _WriterQueue()
+        return queue
 
 
 def _bounded(value, maximum=10000):
@@ -83,7 +136,11 @@ class SQLiteInbox:
     def _transaction(self, *, initialize=False):
         # A short write transaction serializes claim, expiry and capacity checks
         # across processes. Never hold a connection while awaiting a reviewer.
-        with closing(sqlite3.connect(self._uri, timeout=0.25, uri=True)) as db, db:
+        with (
+            _writer_queue(self._uri).turn() as remaining,
+            closing(sqlite3.connect(self._uri, timeout=remaining, uri=True)) as db,
+            db,
+        ):
             db.execute("PRAGMA secure_delete = ON")
             db.execute("BEGIN IMMEDIATE")
             identifier = db.execute("PRAGMA application_id").fetchone()[0]

@@ -88,8 +88,7 @@ on the host wall clock. Clock changes can affect leases and retention.
 `submit` returns true on insertion. `pending` includes active leases and
 delayed jobs. The persistent `dropped` counter covers overflow, expired
 inputs and abandoned final attempts. Ignored events and result eviction
-do not count. Submission uses synchronous disk I/O with a 250 ms SQLite lock
-wait. Filesystem latency can add more. Storage errors propagate to direct
+do not count. Submission uses synchronous disk I/O with a 250 ms contention budget shared between a per-path, first-in-first-out queue inside the process and SQLite's lock wait across processes. Filesystem latency can add more. Storage errors propagate to direct
 callers. The guard isolates enqueue errors and logs a generic warning.
 
 Each `drain` attempts up to `limit` eligible jobs (default 32, range 1–10,000)

@@ -315,3 +315,34 @@ def test_existing_only(tmp_path):
         SQLiteInbox(file, create=False)
     SQLiteInbox(file)
     assert SQLiteInbox(file, create=False).pending == 0
+
+
+def test_local_writer_turns_share_one_deadline_and_recover(path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from paxarc import durable
+
+    a, b = SQLiteInbox(path), SQLiteInbox(path)
+    monkeypatch.setattr(durable, "_BUSY_SECONDS", 0.02)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with a._transaction():
+            with pytest.raises(
+                sqlite3.OperationalError, match="Local inbox writer busy"
+            ):
+                pool.submit(b.submit, EVENT).result(timeout=2)
+        assert pool.submit(b.submit, EVENT).result(timeout=2)
+    assert a.pending == 1
+
+
+def test_other_sqlite_writer_cannot_cause_partial_submission(path, monkeypatch):
+    from paxarc import durable
+
+    queue = SQLiteInbox(path)
+    monkeypatch.setattr(durable, "_BUSY_SECONDS", 0.02)
+    with closing(sqlite3.connect(path)) as other:
+        other.execute("BEGIN IMMEDIATE")
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            queue.submit(EVENT)
+        other.rollback()
+    assert queue.pending == 0
+    assert queue.submit(EVENT)
