@@ -4,15 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paxarc"
-version = "0.1.0a2"
-description = "Local runtime defense for ASGI applications"
+version = "0.2.0a1"
+description = "Local runtime defense for ASGI and WSGI applications"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 readme = "README.md"
 
 [project.optional-dependencies]
+decision = ["typesafe-sdk>=0.7.6,<0.8"]
 fastapi = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1"]
-test = ["pytest>=8,<10", "httpx>=0.27,<1"]
+flask = ["flask>=3.1,<4"]
+django = ["django>=5.2,<6.1"]
+starlette = ["starlette>=0.46,<2"]
+test = [
+    "fastapi>=0.115,<1", "flask>=3.1,<4", "django>=5.2,<6.1",
+    "httpx2>=2.0,<3", "pytest>=8,<10", "httpx>=0.27,<1",
+]
 
 [project.scripts]
 paxarc = "paxarc.cli:main"

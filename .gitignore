@@ -13,3 +13,4 @@ build/
 .paxarc/
 .vercel/
 results.json
+node_modules/

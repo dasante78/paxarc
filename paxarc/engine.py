@@ -2,7 +2,7 @@ import json
 import logging
 import math
 from collections import OrderedDict, deque
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 from hashlib import blake2s
 from secrets import token_bytes
 from threading import Lock
@@ -55,6 +55,12 @@ class Event:
     reason: str
     action: str
     retry: int = 0
+    signals: dict = field(default_factory=dict, hash=False)
+    schema_version: str = "1.0"
+
+    def __post_init__(self):
+        if self.schema_version != "1.0":
+            raise ValueError("Unsupported event schema")
 
 
 @dataclass
@@ -78,7 +84,16 @@ class Guard:
     """Fixed windows per principal and configured path, bounded to one process."""
 
     def __init__(
-        self, policy=None, *, clock=monotonic, sink=None, principal=None, denied=None
+        self,
+        policy=None,
+        *,
+        clock=monotonic,
+        sink=None,
+        principal=None,
+        denied=None,
+        signal_schema=None,
+        signal_provider=None,
+        inbox=None,
     ):
         self.policy = policy or Policy()
         self.clock, self.sink, self.principal, self.denied = (
@@ -87,6 +102,11 @@ class Guard:
             principal,
             denied,
         )
+        if (signal_schema is None) != (signal_provider is None):
+            raise ValueError("Pair signal_schema with signal_provider")
+        self.signal_schema = signal_schema
+        self.signal_provider = signal_provider
+        self.inbox = inbox
         self._key = token_bytes(32)
         self._lock = Lock()
         self._buckets = OrderedDict()
@@ -99,7 +119,7 @@ class Guard:
             logger.warning("Paxarc %s", json.dumps(asdict(event)))
         if self.sink:
             try:
-                self.sink(event)
+                self.sink(replace(event, signals=event.signals.copy()))
             except Exception:
                 logger.error("Paxarc event sink failed")
 
@@ -139,6 +159,42 @@ class Guard:
             )
             return key, b, b.requests, reason, retry
 
+    def record(self, key, b, count, reason, retry, block, status, *, scope=None):
+        """Observe the response once. Optional enrichment cannot affect enforcement."""
+        with self._lock:
+            if not block and status in (401, 403):
+                b.failures += 1
+            failed = b.failures
+        label = (
+            "auth_failure" if reason == "normal" and status in (401, 403) else reason
+        )
+        action = (
+            "block"
+            if block
+            else (
+                "would_block"
+                if reason != "normal"
+                else ("flag" if label != "normal" else "allow")
+            )
+        )
+        values, logged = {}, {}
+        if self.signal_provider is not None:
+            try:
+                values = self.signal_schema.validate(self.signal_provider(scope))
+                logged = self.signal_schema.project(values, "log")
+            except Exception:
+                values = {}
+                logger.error("Paxarc discarded invalid custom signals")
+        event = Event(
+            int(time()), *key, status, count, failed, label, action, retry, logged
+        )
+        if self.inbox is not None:
+            try:
+                self.inbox.submit(event, values, self.signal_schema, self.policy.window)
+            except Exception:
+                logger.error("Paxarc advisory enqueue failed")
+        self.emit(event)
+
 
 class Middleware:
     def __init__(self, app, guard):
@@ -151,33 +207,12 @@ class Middleware:
         key, b, count, reason, retry = g.begin(scope)
         block = reason != "normal" and g.policy.mode == "protect"
 
-        def record(status):
-            with g._lock:
-                if not block and status in (401, 403):
-                    b.failures += 1
-                failed = b.failures
-            label = reason
-            if reason == "normal" and status in (401, 403):
-                label = "auth_failure"
-            action = (
-                "block"
-                if block
-                else (
-                    "would_block"
-                    if reason != "normal"
-                    else ("flag" if label != "normal" else "allow")
-                )
-            )
-            g.emit(
-                Event(int(time()), *key, status, count, failed, label, action, retry)
-            )
-
         if block:
             status = 429 if retry else 403
             headers = [(b"cache-control", b"no-store")]
             if retry:
                 headers.append((b"retry-after", str(retry).encode()))
-            record(status)
+            g.record(key, b, count, reason, retry, block, status, scope=scope)
             await send(
                 {"type": "http.response.start", "status": status, "headers": headers}
             )
@@ -186,7 +221,9 @@ class Middleware:
 
         async def observe(message):
             if message["type"] == "http.response.start":
-                record(message["status"])
+                g.record(
+                    key, b, count, reason, retry, block, message["status"], scope=scope
+                )
             await send(message)
 
         await self.app(scope, receive, observe)
