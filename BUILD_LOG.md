@@ -63,3 +63,7 @@ Added the compare CLI, synthetic policy-1 matrix, pinned regression test and Nod
 ### 2026-12-12 · Demo event viewer
 
 A clean installed demo reproduced 429 on both /private and the event viewer after five failures in Protect mode. The demo now gives /private its own window. The SDK defaults are unchanged. The test in tests/test_engine.py exercises the demo app in both modes and verifies the latest event.
+
+### 2026-12-12 · Descriptive names
+
+Updated starter titles and descriptions, command help and guides. Stable profile IDs, thresholds, modes, model prompts, review strategies and serialized layer codes remain unchanged. PROFILE.md maps labels to IDs. Compare profile JSON without title and summary against 3260452. Recheck the benchmark and both SDKs before exporting the site.

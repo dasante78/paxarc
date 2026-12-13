@@ -31,7 +31,7 @@ boundaries and cannot estimate production accuracy, model quality or cost.
 2. The second configuration also runs `Statistics()` on every snapshot.
    It flags counts of 85 or more. Two additional positives and two routine
    cases cross that threshold without triggering the guard.
-3. The third adds a local System 1.5 stub with `when="flagged"`. The stub
+3. The third adds a simulated decision model with `when="flagged"`. The stub
    always answers `normal`. The [summary](../docs/findings.md) retains a
    suspicious finding from either earlier stage, so the extra calls leave
    the alert counts unchanged.

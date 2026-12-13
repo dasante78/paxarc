@@ -1,8 +1,8 @@
 {
   "id": "rules-only",
   "version": "1.0",
-  "title": "Rules only",
-  "summary": "A deterministic baseline for a first install. No inference required.",
+  "title": "Default limits",
+  "summary": "Start with 120 requests and 5 access failures per minute. No additional review.",
   "limit": 120,
   "failures": 5,
   "window": 60,

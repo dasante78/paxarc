@@ -1,8 +1,8 @@
 {
   "id": "api-service",
   "version": "1.0",
-  "title": "API service",
-  "summary": "Set a higher request allowance for machine clients.",
+  "title": "High-volume limits",
+  "summary": "Allow 300 requests and 8 access failures per minute. Optionally check for unusual traffic using a fixed reference.",
   "limit": 300,
   "failures": 8,
   "window": 60,

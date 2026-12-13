@@ -1,4 +1,4 @@
-"""Paxarc Basic, local deterministic enforcement with optional advisory review."""
+"""Paxarc, local deterministic enforcement with optional advisory review."""
 
 from .adapters import install_flask, wrap_asgi, wrap_wsgi
 from .decision import DecisionModel, GeminiDecisionModel

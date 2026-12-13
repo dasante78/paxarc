@@ -1,18 +1,18 @@
 [![Paxarc — Runtime defense for your APIs. Python and Node.js middleware.](docs/paxarc.png)](https://paxarc.com/)
 
-[**Try the Playground**](https://paxarc.com/playground/) · [Quickstart](#first-five-minutes) · [Profiles](https://paxarc.com/hub/) · [Architecture](ARCHITECTURE.md) · [Benchmark results](https://paxarc.com/labs/)
+[**Try an example**](https://paxarc.com/playground/) · [Quickstart](#first-five-minutes) · [Starter settings](https://paxarc.com/hub/) · [Architecture](ARCHITECTURE.md) · [Benchmark results](https://paxarc.com/labs/)
 
-# Paxarc Basic
+# Paxarc
 
-Paxarc is open-source middleware for Python and Node.js APIs. It counts requests and failed sign-ins, checks access decisions supplied by your app, and records which rule fired. Start in **Monitor** to see what a policy would block while your application keeps answering requests.
+Paxarc is open-source middleware for Python and Node.js APIs. It counts requests and failed sign-ins, checks access decisions supplied by your app, and records which rule fired. Start in **Preview** (`monitor`) to see what a policy would block while your application keeps answering requests.
 
-**Try one decision in your browser.** [Compare request six](https://paxarc.com/playground/#second=rules-only&other=protect) after five failed sign-ins. The reader now has a valid session. In Monitor, the app returns **200**. In Protect, the same history triggers a **429** before the app runs. Change the failure limit and replay the same traffic to see who would be affected.
+**Try one decision in your browser.** [Compare request six](https://paxarc.com/playground/#second=rules-only&other=protect) after five failed sign-ins. The reader now has a valid session. In Preview, the app returns **200**. In Enforce mode, the same history triggers a **429** before the app runs. Change the failure limit and replay the same traffic to see who would be affected.
 
 | What you want to do | Where to start |
 | --- | --- |
 | See why a request was flagged | Inspect the action, reason and counters in the [event replay](https://paxarc.com/engine/). |
-| Choose a policy | Compare [eight starter profiles](https://paxarc.com/hub/) or tune a fixed window in the Playground. |
-| Review selected events | [Build a review recipe](https://paxarc.com/specs/recipes/) and replay it in Python or Node.js. Model findings are advisory. |
+| Choose a policy | Compare [eight starter settings](https://paxarc.com/hub/) or tune a fixed window in the Playground. |
+| Review selected events | [Configure review steps](https://paxarc.com/specs/recipes/) and replay them in Python or Node.js. Model findings are advisory. |
 | Measure a change | Run [PaxBench](benchmarks/README.md) against 1,300 synthetic cases and check both detections and false flags. |
 
 Local enforcement needs no account, API key or model. This is an **Apache-2.0 public alpha** distributed from source. Keep application authorization in place. Counters are per process and reset on restart. Read the [operating limits](SECURITY.md) before evaluating it on a service.
@@ -56,7 +56,7 @@ done
 
 The demo route always returns **401** when reached. Look at the [Python event viewer](http://127.0.0.1:8040/) or the Node terminal. Request six records `would_block` with reason `auth_limit`. All six responses still come from the app.
 
-Stop with Ctrl+C. To try enforcement locally, restart with `paxarc demo --protect` or `npm run demo -- --protect` and repeat. The sixth response becomes **429**. Restart without the flag to return to Monitor. Use synthetic traffic only. The Python demo writes events to `.paxarc/` and shows recent activity on loopback.
+Stop with Ctrl+C. To try enforcement locally, restart with `paxarc demo --protect` or `npm run demo -- --protect` and repeat. The sixth response becomes **429**. Restart without the flag to return to Preview. Use synthetic traffic only. The Python demo writes events to `.paxarc/` and shows recent activity on loopback.
 
 ## Compare a proposed rule
 
@@ -67,7 +67,7 @@ paxarc compare
 paxarc compare --base rules-only --candidate 120/4/60 --json
 ```
 
-The first command compares Rules only with FastAPI SaaS in Protect mode. Across 220 final requests, the candidate stopped 7 more that should stop and 10 more that should reach the app. The second command isolates a single change, lowering the failure limit to four. [Explore 30 configurations](https://paxarc.com/labs/) or [inspect the workload and limitations](benchmarks/policies.md).
+The first command compares Default limits (`rules-only`) with Stricter limits (`fastapi-saas`) in Enforce mode. Across 220 final requests, the stricter limits correctly stopped 7 more and blocked 10 more by mistake. The second command isolates a single change, lowering the failure limit to four. [Explore 30 configurations](https://paxarc.com/labs/) or [inspect the workload and limitations](benchmarks/policies.md).
 
 ## Choose an integration
 
@@ -103,21 +103,21 @@ app = FastAPI()
 guard = protect(app, Policy.from_profile("rules-only", sensitive=("/billing",)))
 ```
 
-Run the standalone example with `uvicorn examples.app:app --no-proxy-headers`. The SDK accepts an explicit Policy and never reads the demo config. Set mode to "alert" to log suspicious activity or "protect" to enforce. Start in monitor mode. Inspect guard.events (last 1,000 events), or supply a fast, nonblocking sink(event) that queues records for your own storage. The built-in log is volatile. Sink errors are logged and do not interrupt requests. Request bodies, headers and query strings stay outside the event schema.
+Run the standalone example with `uvicorn examples.app:app --no-proxy-headers`. The SDK accepts an explicit Policy and never reads the demo config. Set mode to "alert" to log suspicious activity or "protect" to enforce. Start in Preview mode (`monitor`). Inspect guard.events (last 1,000 events), or supply a fast, nonblocking sink(event) that queues records for your own storage. The built-in log is volatile. Sink errors are logged and do not interrupt requests. Request bodies, headers and query strings stay outside the event schema.
 
 Each configured sensitive path has its own fixed window. Other paths share one per principal. After the configured request allowance or count of observed 401/403 responses, additional requests in that window return 429 and Retry-After in protect mode. guard.reset() clears windows with a reset event. To disable enforcement, switch back to monitor and restart.
 
 Optional trusted hooks on protect include principal(scope) for a verified stable user or session ID, and denied(scope) for an application-owned boolean authorization decision (True yields 403 in protect mode). Supply both from trusted middleware that runs first. Normal FastAPI dependencies run too late for these hooks. Keep your own authorization in place. Never use a client-supplied identity. Without a principal the guard uses the ASGI peer address. Configure trusted proxies upstream carefully. Shared addresses can cause false positives. The guard keeps 10,000 buckets per process by default. Eviction, restarts and multiple workers change effective limits. This alpha is unsuitable as the sole control.
 
-## Profiles and offline review
+## Starter settings and optional review
 
-`paxarc profiles` lists bundled profiles. `paxarc profiles hybrid` shows the full record. Use `paxarc init --profile hybrid` in a new demo folder. To use downloaded JSON, review it and call paxarc.profiles.parse on the text, then explicitly copy approved limit, failures and window values into Policy. Profiles cannot select a network destination, install code or grant blocking permission. See [profile format](PROFILE.md).
+[Compare starter settings](PROFILE.md#choosing-limits-and-optional-review) by name, limits and optional review. `paxarc profiles` lists stable IDs for commands. `paxarc profiles hybrid` shows the full record. Use `paxarc init --profile hybrid` in a new demo folder. To use downloaded JSON, review it and call paxarc.profiles.parse on the text, then explicitly copy approved limit, failures and window values into Policy. Profiles cannot select a network destination, install code or grant blocking permission. See [profile format](PROFILE.md).
 
 `paxarc analyze openapi.json` extracts a local route inventory from a JSON OpenAPI document. Review .paxarc/routes.json before configuring sensitive paths. The security indicator is a declaration hint only. No policy is activated automatically.
 
 `paxarc review hybrid --limit 5` sends at most five flagged demo events to the configured fast endpoint, escalating uncertain results to a configured reasoning model. Each receives the chosen profile prompt, status, counts, window size and sensitive flag. Set PAX_FAST_URL to an exact operator-approved endpoint such as http://127.0.0.1:11434/api/chat and PAX_FAST_MODEL to an installed model name. For OpenAI-compatible JSON chat use an HTTPS chat completions URL and optional PAX_FAST_TOKEN. PAX_DEEP_URL, PAX_DEEP_MODEL and PAX_DEEP_TOKEN configure the second stage. Hosted inference may incur charges. Never commit tokens. An absent or incompatible provider reports unavailable. Models implement analyze(signals, prompt) and return normal, suspicious or uncertain. Review is offline from the request path and has no action permissions.
 
-## PaxBench
+## Benchmarks (PaxBench)
 
 From the repository root, install the test dependencies with `python -m pip install ".[fastapi,test,decision]"`. Run `paxarc bench --check --timing > results.json` and `python -m pytest`. Version 0.2 adds middleware sequences, profile comparisons and optional in-memory timings. The original experiment replays 1,300 seeded synthetic snapshots across document ownership, checkout failures and API consumption. Each row counts flagged positives and false flags. Volume checks more than 120 requests, rules add 5 failures or explicit ownership denial, statistics add a one-sided three-sigma check with assumed mean 40 and deviation 15. The generator includes benign bursts and low-signal positives. These correlated toy labels do not measure production prevention or model quality. No WAF or LLM is evaluated. See paxarc/bench.py for the full generator.
 

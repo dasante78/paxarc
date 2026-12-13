@@ -1,4 +1,4 @@
-# Try Paxarc Basic with Fastify 5
+# Try Paxarc with Fastify 5
 
 Use Node.js 20.3 or newer. From `sdk/js` in the checkout, run `npm ci`, then paste
 this example into your shell. Fastify injects two synthetic requests in memory.

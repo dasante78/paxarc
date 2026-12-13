@@ -1,8 +1,8 @@
 {
   "id": "cpu-light",
   "version": "1.0",
-  "title": "CPU light",
-  "summary": "Flag unusual request counts using a local statistical baseline.",
+  "title": "90-request limit",
+  "summary": "Allow 90 requests and 5 access failures per minute. Optionally check for unusual traffic using a fixed reference.",
   "limit": 90,
   "failures": 5,
   "window": 60,

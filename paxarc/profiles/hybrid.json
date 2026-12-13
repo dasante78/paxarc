@@ -1,8 +1,8 @@
 {
   "id": "hybrid",
   "version": "1.0",
-  "title": "Hybrid cascade",
-  "summary": "Escalate uncertain first-pass results for a second opinion.",
+  "title": "Default limits with a second opinion",
+  "summary": "Use the default limits. When a chat model is unsure, a reasoning model can give a second opinion.",
   "limit": 120,
   "failures": 5,
   "window": 60,

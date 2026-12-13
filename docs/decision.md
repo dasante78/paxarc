@@ -1,4 +1,8 @@
-# System 1.5 decision review with Jev
+# Decision models for event classification
+
+Choose one of three labels for a recorded event. Paxarc supports TypeSafe Jev and Gemini Decisions. Both integrations use simulated provider responses in automated checks. Each model receives only the fields you approve when using the review pipeline.
+
+## TypeSafe Jev
 
 `DecisionModel` asks TypeSafe's hosted Jev model to choose one advisory label.
 Use it when a flagged event needs a second opinion. The guard has already

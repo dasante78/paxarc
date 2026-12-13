@@ -1,8 +1,8 @@
 {
   "id": "local-reasoning",
   "version": "1.0",
-  "title": "Deep review",
-  "summary": "Review sensitive operations offline with a reasoning model.",
+  "title": "80-request limit with reasoning model review",
+  "summary": "Allow 80 requests and 4 access failures per minute. A reasoning model can review flagged events later.",
   "limit": 80,
   "failures": 4,
   "window": 60,

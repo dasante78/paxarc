@@ -1,8 +1,8 @@
 {
   "id": "local-fast",
   "version": "1.0",
-  "title": "Fast triage",
-  "summary": "Use a small local model to review bursts and failed sign-ins.",
+  "title": "Default limits with AI review",
+  "summary": "Use the default limits. A chat model can review flagged events after the response.",
   "limit": 120,
   "failures": 5,
   "window": 60,

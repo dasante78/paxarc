@@ -1,4 +1,4 @@
-# Paxarc Basic for Node.js
+# Paxarc for Node.js
 
 Open-source ESM alpha for Express 5 and [Fastify 5](https://github.com/dasante78/paxarc/blob/main/sdk/js/FASTIFY.md). The guard makes
 decisions locally with Node.js built-ins. It needs no model, account or network
@@ -6,7 +6,7 @@ service. Each guard keeps its own counters.
 
 [Playground](https://paxarc.com/playground/) · [Documentation](https://paxarc.com/docs/) · [Benchmarks](https://paxarc.com/labs/)
 
-## Optional advisory review
+## Optional review after the response
 
 Start with [typed inputs](https://github.com/dasante78/paxarc/blob/main/sdk/js/CONTRACTS.md) and the [in-memory pipeline](https://github.com/dasante78/paxarc/blob/main/sdk/js/PIPELINE.md). Load a [shared recipe](https://github.com/dasante78/paxarc/blob/main/docs/recipes.md) from application code and register only the [models](https://github.com/dasante78/paxarc/blob/main/sdk/js/MODELS.md) the app authorizes. Run `node replay.js` from this checkout for three synthetic examples. The default guard calls no model.
 

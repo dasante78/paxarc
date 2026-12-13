@@ -1,8 +1,8 @@
 {
   "id": "fastapi-saas",
   "version": "1.0",
-  "title": "FastAPI SaaS",
-  "summary": "Separate sensitive routes and review repeated permission failures.",
+  "title": "Stricter limits",
+  "summary": "Lower the default limits to 100 requests and 4 access failures per minute. A chat model can review flagged events later.",
   "limit": 100,
   "failures": 4,
   "window": 60,

@@ -1,8 +1,8 @@
 {
   "id": "ai-application",
   "version": "1.0",
-  "title": "AI application",
-  "summary": "Watch expensive inference endpoints with a smaller request budget.",
+  "title": "30-request limit",
+  "summary": "Allow 30 requests and 4 access failures per minute for costly operations. An optional second model reviews uncertain answers.",
   "limit": 30,
   "failures": 4,
   "window": 60,

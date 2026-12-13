@@ -254,17 +254,17 @@ def compare(base, candidate):
 
 
 def describe(report):
-    yield f"{VERSION} · synthetic ASGI Protect · {report['base']} -> {report['candidate']} (requests/failures/seconds)"
+    yield f"{VERSION} · sample requests · Enforce mode · {report['base']} -> {report['candidate']} (requests/access failures/seconds)"
     for target, row in report["summary"].items():
         yield (
             f"Should {target} ({row['total']}): {row['base_stops']} -> {row['candidate_stops']} stopped"
-            f" | {row['newly_stopped']} newly stopped, {row['newly_passed']} newly passed"
+            f" | {row['newly_stopped']} newly stopped, {row['newly_passed']} now sent to the app"
         )
     yield f"{len(report['changes'])} changed responses including reason or wait changes"
     for change in report["changes"]:
 
         def label(result):
-            actor = "app" if result["called"] else "guard"
+            actor = "app" if result["called"] else "Paxarc"
             return f"{actor} {result['status']} {result['reason']} retry={result['retry']}s"
 
         yield f"{change['id']} (should {change['target']}): {label(change['base'])} -> {label(change['candidate'])}"

@@ -59,7 +59,7 @@ For a different pipeline, lease duration or custom fields, use the
   job may stay leased. Check the disk, permissions and competing workers
   before resuming. A final abandoned lease can count as a drop.
 
-## System 4 offline trend report
+## Compare groups of saved events
 
 ```sh
 python -m paxarc.worker --db ./private/review.sqlite --report --limit 32

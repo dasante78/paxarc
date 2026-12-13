@@ -1,4 +1,4 @@
-"""Optional System 1.5 reviewer using TypeSafe's hosted Jev model."""
+"""Optional decision model using TypeSafe's hosted Jev model."""
 
 import json
 import os

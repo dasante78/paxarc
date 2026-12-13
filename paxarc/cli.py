@@ -13,27 +13,35 @@ from .review import ChatModel, review
 def main():
     parser = argparse.ArgumentParser(prog="paxarc")
     commands = parser.add_subparsers(dest="cmd", required=True)
-    commands.add_parser("init").add_argument(
-        "--profile", choices=available(), default="rules-only"
-    )
-    commands.add_parser("analyze").add_argument("spec", type=Path)
-    commands.add_parser("profiles").add_argument("name", nargs="?", choices=available())
-    bench = commands.add_parser("bench")
+    commands.add_parser(
+        "init", help="Start a local demo with saved limits"
+    ).add_argument("--profile", choices=available(), default="rules-only")
+    commands.add_parser(
+        "analyze", help="List API routes and declared access requirements"
+    ).add_argument("spec", type=Path)
+    commands.add_parser(
+        "profiles", help="List starter setting IDs or show one by ID"
+    ).add_argument("name", nargs="?", choices=available())
+    bench = commands.add_parser("bench", help="Run the benchmark checks")
     bench.add_argument(
         "--check", action="store_true", help="Fail on benchmark regressions"
     )
     bench.add_argument(
         "--timing", action="store_true", help="Measure in-memory ASGI latency"
     )
-    commands.add_parser("dashboard")
-    commands.add_parser("demo").add_argument("--protect", action="store_true")
-    r = commands.add_parser("review")
+    commands.add_parser("dashboard", help="Show recent events in the terminal")
+    commands.add_parser("demo", help="Run the local sign-in example").add_argument(
+        "--protect",
+        action="store_true",
+        help="Enforce rules instead of previewing them",
+    )
+    r = commands.add_parser("review", help="Review saved events after the response")
     r.add_argument("profile", choices=available())
     r.add_argument(
         "--limit", type=int, default=10, choices=range(1, 101), metavar="1..100"
     )
     comparison = commands.add_parser(
-        "compare", help="Replay synthetic requests across two Protect policies"
+        "compare", help="Compare two sets of limits on sample requests"
     )
     for flag in ("base", "candidate"):
         comparison.add_argument(
