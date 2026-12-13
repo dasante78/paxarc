@@ -71,18 +71,32 @@ class ChatModel:
         )
 
     def analyze(self, signals, prompt):
+        result = self.generate(
+            signals,
+            prompt
+            + ' Return only JSON with one key "label" set to normal, suspicious or uncertain.',
+        )
+        if (
+            type(result) is not dict
+            or set(result) != {"label"}
+            or result["label"] not in ("normal", "suspicious", "uncertain")
+        ):
+            raise ValueError("Unexpected model response")
+        return result["label"]
+
+    def generate(self, signals, prompt, schema=None):
         messages = [
             {
                 "role": "system",
-                "content": prompt
-                + ' Return only JSON with one key "label" set to normal, suspicious or uncertain.',
+                "content": prompt,
             },
-            {"role": "user", "content": json.dumps(signals)},
+            {"role": "user", "content": json.dumps(signals, separators=(",", ":"),allow_nan=False)},
         ]
         data = {"model": self.model, "messages": messages, "stream": False}
         if self.ollama:
             data.update(
-                format={
+                format=schema
+                or {
                     "type": "object",
                     "properties": {
                         "label": {
@@ -124,14 +138,7 @@ class ChatModel:
         elif result_row.get("finish_reason", "stop") != "stop":
             raise ValueError("Incomplete model response")
         content = result_row["message"]["content"]
-        result = json.loads(content)
-        if (
-            type(result) is not dict
-            or set(result) != {"label"}
-            or result["label"] not in ("normal", "suspicious", "uncertain")
-        ):
-            raise ValueError("Unexpected model response")
-        return result["label"]
+        return json.loads(content)
 
 
 def review(

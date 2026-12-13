@@ -179,3 +179,17 @@ test("shipped profile thresholds match Python",()=>{
     assert.deepEqual(guardOptions({profile}),{mode:"monitor",limit,failures,window});
   }
 });
+
+test("truncated Ollama and compatible completions ignore partial labels",async t=>{
+  env(t,{PAXARC_COMPATIBLE_URL:"https://example.invalid/chat",PAXARC_OLLAMA_URL:undefined});
+  const partial=[
+    {done:false,message:{content}},
+    {done:true,done_reason:"length",message:{content}},
+    {choices:[{finish_reason:"length",message:{content}}]},
+  ];
+  t.mock.method(globalThis,"fetch",async()=>Response.json(partial.shift()));
+  for(const provider of ["ollama","ollama","compatible"]) {
+    const model=createReviewer({provider,model:"synthetic",localOnly:provider==="ollama"});
+    assert.equal((await review(model))[1].label,"unavailable");
+  }
+});

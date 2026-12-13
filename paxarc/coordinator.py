@@ -28,7 +28,17 @@ _DIGEST = re.compile("[0-9a-f]{64}")
 _ADDRESS = re.compile("[a-zA-Z0-9.-]+")
 _LOCAL = {"127.0.0.1", "::1"}
 _DECISIONS = {"normal", "adaptive_block", "operation_limit", "tenant_limit"}
-_REASONS = _DECISIONS | {"rate_limit", "auth_limit", "ownership", "auth_failure"}
+_REASONS = _DECISIONS | {
+    "live_block",
+    "live_throttle",
+    "live_flag",
+    "live_unavailable",
+    "live_shadow",
+    "rate_limit",
+    "auth_limit",
+    "ownership",
+    "auth_failure",
+}
 _ACTIONS = {"allow", "flag", "block", "would_block"}
 
 

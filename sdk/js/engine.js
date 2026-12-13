@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
+import { selectLive } from "./live.js";
 import { SignalSchema } from "./contracts.js";
 
 const emptySignals = Object.freeze({});
@@ -51,7 +52,7 @@ export function createEngine({
   mode = "monitor", limit = 120, failures = 5, window = 60, capacity = 10000,
   sensitive = [], principal = () => null, denied = () => false,
   clock = () => performance.now() / 1000, sink, logger = console,
-  signalSchema, signalProvider, inbox, defense, scope, onDefenseEvent,
+  signalSchema, signalProvider, inbox, defense, scope, onDefenseEvent, live,
 } = {}) {
   if (!["monitor", "alert", "protect"].includes(mode)) {
     throw new TypeError("Unknown mode");
@@ -80,12 +81,16 @@ export function createEngine({
     throw new TypeError("inbox must supply submit");
   }
 
-  if ((defense !== undefined || scope !== undefined || onDefenseEvent !== undefined) &&
+  if (defense===undefined && scope!==undefined && (live===undefined || typeof scope!=="function")) {
+    throw new TypeError("Use a synchronous scope hook with defense or live");
+  }
+  if ((defense !== undefined || onDefenseEvent !== undefined) &&
       (typeof defense?.begin !== "function" || typeof scope !== "function" ||
         (onDefenseEvent !== undefined && typeof onDefenseEvent !== "function"))) {
     throw new TypeError("Pair a Defense with a synchronous scope hook and optional onDefenseEvent callback");
   }
 
+  const inline = selectLive(live);
   const paths = new Set(sensitive);
   const key = randomBytes(32);
   const buckets = new Map();
@@ -108,13 +113,14 @@ export function createEngine({
       schema_version: "1.0", timestamp: Math.floor(Date.now() / 1000), ...fields, signals,
     });
     if (ticket) {
-      try {
-        const id = ticket.record(event, window);
+      const notify = id => {
         if (onDefenseEvent) observe(() => onDefenseEvent(id,event),
           () => observe(() => logger.error("Paxarc defense event callback failed")));
-      } catch {
-        observe(() => logger.error("Paxarc defense event storage failed"));
-      }
+      };
+      observe(() => {
+        const id=ticket.record(event, window);
+        return id?.then ? id.then(notify) : notify(id);
+      }, () => observe(() => logger.error("Paxarc defense event storage failed")));
     }
     if (inbox && fields.action !== "reset") {
       observe(() => inbox.submit(event, values, signalSchema, window),
@@ -164,38 +170,52 @@ export function createEngine({
     const requests = ++bucket.requests;
     const base = classify(bucket, forbidden, failures, limit);
     const identity = scope ? syncValue(scope(request), "scope") : null;
-    let ticket = null;
-    if (identity !== null) {
-      try {
-        ticket = defense.begin(identity, mode === "protect");
-      } catch (error) {
-        if (error?.code !== "ERR_SQLITE_ERROR") throw error;
-        observe(() => logger.error("Paxarc defense store unavailable, using local rules"));
-      }
+    function unavailable(error) {
+      if(error?.code!=="ERR_SQLITE_ERROR" && error?.code!=="PAXARC_COORDINATOR") throw error;
+      observe(() => logger.error("Paxarc defense store unavailable"));
+      return decide(null,defense.onUnavailable==="deny");
     }
-    const reason = base === "normal" && ticket ? ticket.reason : base;
-    const retry = reason === "rate_limit" || reason === "auth_limit"
-      ? Math.ceil(bucket.expires - now) : base === "normal" ? ticket?.retry ?? 0 : 0;
-    const block = mode === "protect" && reason !== "normal";
-    const status = block ? (retry ? 429 : 403) : 0;
 
-    // Keep the original bucket even if a concurrent request starts a new window.
-    let recorded = false;
-    function record(responseStatus) {
-      if (recorded) return;
-      recorded = true;
-      const failed = !block && (responseStatus === 401 || responseStatus === 403);
-      if (failed) bucket.failures++;
-      const label = reason === "normal" && failed ? "auth_failure" : reason;
-      const action = reason === "normal"
-        ? (failed ? "flag" : "allow")
-        : (block ? "block" : "would_block");
-      emit({
-        actor, route, status: responseStatus, requests, failures: bucket.failures,
-        reason: label, action, retry,
-      }, request, ticket);
+    function decide(ticket, outage=false) {
+      const reason=base!=="normal" ? base : outage ? "coordinator_unavailable" : ticket?.reason ?? base;
+      const retry=base==="rate_limit" || base==="auth_limit" ? Math.ceil(bucket.expires-now) :
+        base!=="normal" ? 0 : outage ? 1 : ticket?.retry ?? 0;
+      const check=reason==="normal" ? inline(encodedPath) : null;
+      if(!check) return finish(ticket,reason,retry);
+      const selected=identity ?? {tenant:"local",actor,operation:route==="*" && live!==check ? decodeURIComponent(encodedPath) : route};
+      return check.decide(request,selected,{requests,failures:bucket.failures,sensitive:route!=="*",window})
+        .then(result=>finish(ticket,result.reason,result.retry,result));
     }
-    return { status, retry, record };
+
+    function finish(ticket,reason,retry,review) {
+      const flag=reason==="live_flag" || reason==="live_shadow" || reason==="live_unavailable";
+      const block=mode==="protect" && !flag && reason!=="normal";
+      const status=!block ? 0 : reason==="coordinator_unavailable" ? 503 : retry ? 429 : 403;
+      // Keep the original bucket even if another request starts a new window.
+      let recorded=false;
+      function record(responseStatus) {
+        if(recorded) return;
+        recorded=true;
+        const failed=!block && (responseStatus===401 || responseStatus===403);
+        if(failed) bucket.failures++;
+        const label=(reason==="normal" || flag) && failed ? "auth_failure" : reason;
+        const action=flag ? "flag" : reason==="normal" ? (failed?"flag":"allow") : (block?"block":"would_block");
+        if(review) review.record(responseStatus);
+        emit({
+          actor, route, status:responseStatus, requests, failures:bucket.failures,
+          reason:label, action, retry, ...(review?{live:review.result}:{}),
+        },request,ticket);
+      }
+      return {status,retry,record};
+    }
+    if(identity===null || !defense) return decide(null);
+    let ticket;
+    try {
+      ticket=defense.begin(identity, mode==="protect");
+    } catch(error) {
+      return unavailable(error);
+    }
+    return ticket?.then ? ticket.then(value=>decide(value),unavailable) : decide(ticket);
   }
 
   return { begin, get events() { return history.slice(); }, reset };

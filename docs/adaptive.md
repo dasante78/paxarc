@@ -141,6 +141,8 @@ the traffic. Start with approval and check false positives before choosing auto.
 
 ## Operate the store
 
+An operator can approve a [temporary per-window cap](supervisor.md#preview-a-partial-restriction) instead of a full pause. Use the same cap for preview and approval. Read the upgrade notes before deploying new and legacy workers.
+
 `Defense(path)` creates a dedicated SQLite file. Supply identical settings when
 reopening it, or use `Defense(path, create=False)` to require an existing file
 and load its settings. Values are positive integers. Time units are seconds.
@@ -209,7 +211,7 @@ Asyncio ASGI middleware offloads the guard to worker threads when using the
 store. Ensure hooks are thread-safe and do not depend on the event-loop thread.
 Expired rows are cleaned on subsequent store operations. Active holds stay
 until expiry or rollback. Limits and configuration persist. Retention bounds
-age, with no hard disk-size cap. Monitor disk usage and writer contention.
+age. The [storage ceiling](supervisor.md#upgrade-and-recover) separately bounds database page allocation. Monitor disk usage and writer contention.
 The store serializes writes and waits up to roughly 250 ms for a writer.
 An unavailable local database logs a generic error and leaves the original
 guard in control. An unsuccessful outcome write can miss an incident. Resetting

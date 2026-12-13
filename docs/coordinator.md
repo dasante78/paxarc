@@ -1,8 +1,10 @@
-# Share Python restrictions across hosts
+# Share restrictions across Python and Node hosts
+
+For a Node application, see the [Node coordinator client](../sdk/js/LIVE.md). Run `PYTHONPATH=. python sdk/js/coordinator-smoke.py` after installing the Python FastAPI extra and Node development dependencies to verify common counters, approval, rollback and failure handling on loopback.
 
 A [local Defense](adaptive.md) file already works for multiple processes on
 one host. For applications on separate hosts, an optional private ASGI service
-can own that file. Each Python worker asks the service about a scoped attempt
+can own that file. Each connected worker asks the service about a scoped attempt
 and reports its outcome. All clients see the same scoped caps, counts and
 temporary holds. The original guard's local request and failure counters
 remain per process.

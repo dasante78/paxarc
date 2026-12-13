@@ -36,6 +36,8 @@ export interface Preview extends Restriction {
   successful: number;
   ttl: number;
   currentVersion: number;
+  cap:number|null;
+  outcomes:{observed:number;served:number;stopped:number};
 }
 export interface Limit {
   operation: string;
@@ -81,8 +83,10 @@ export class Defense {
   events(limit?:number): Outcome[];
   history(limit?:number): AuditEntry[];
   recommend(eventId:number, findings:readonly Finding[]): Restriction|null;
-  preview(id:number): Preview;
-  approve(id:number, options?:VersionCheck): Restriction;
+  preview(id:number, options?:{cap?:number}): Preview;
+  storage(maxMb?:number):{bytes:number;maxMb:number;schema:number};
+  undoLimit(historyId:number, options:{expectedVersion:number}):{restored:number|null;version:number;operation:string};
+  approve(id:number, options?:VersionCheck & {cap?:number}): Restriction;
   reject(id:number, options?:VersionCheck): Restriction;
   rollback(id:number, options?:VersionCheck): Restriction;
   setLimit(operation:string, limit:number|null, options?:VersionCheck & {tenant?:string;actor?:string}): Limit;

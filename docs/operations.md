@@ -2,6 +2,8 @@
 
 Start with the [FastAPI walkthrough](https://github.com/dasante78/paxarc-examples/tree/main/adaptive) to see a 200, a proposed change, a 429 for one account, a successful control request and a rollback. Use synthetic data. You can follow the steps below without any hosted services.
 
+**For live checks**, see [the inline guide](live.md). **For persistent analysis, temporary caps and the operator dashboard**, see [the supervisor guide](supervisor.md).
+
 ## Install and choose where state lives
 
 Use Python 3.11+ and a private POSIX directory on local disk. From a checkout of this repository, with your virtual environment active, run
@@ -39,7 +41,7 @@ guard = protect(app, **guard_options(trusted_scope, sensitive=("/export",)))
 
 Use stable, nonempty verified IDs and a fixed non-sensitive operation name. A scope of `None` skips this extra tracking. Supply a separate `principal` hook for ordinary per-user limits. Otherwise a shared address can group unrelated users. [Adapters](adapters.md) and [trusted scope](adaptive.md) explain ordering and alternate integrations.
 
-The guard loads `mode` and `profile` at startup. Change `PAXARC_MODE` to `protect` and restart only after checking Preview decisions. `monitor` records would-be stops, `alert` also warns, and `protect` enforces them. The independent database mode `observe` records incidents, `approval` requires an operator, and `auto` can activate a temporary hold from a configured successful volume threshold in Enforce mode. Model recommendations and baseline changes never automatically activate a hold. Reviewers cannot edit rules, authorize users or revoke data already returned.
+The guard loads `mode` and `profile` at startup. Configure separate development and deployment workspaces through `PAXARC_HOME`. An optional `paxarc setup --inline shadow --latency-ms 200 --action throttle --fallback flag` enables the configured reviewer on explicit sensitive paths through `guard_options`. The same settings work with the [Node helper](../sdk/js/LIVE.md). Default inline mode is off. Set `--inline enforce` **and** guard mode `protect` to apply a live restrictive action. Shared settings do not share per-process review budgets. Use `doctor --connect` to request one synthetic check. Change `PAXARC_MODE` to `protect` and restart only after checking Preview decisions. `monitor` records would-be stops, `alert` also warns, and `protect` enforces them. The independent database mode `observe` records incidents, `approval` requires an operator, and `auto` can activate a temporary hold from a configured successful volume threshold in Enforce mode. Model recommendations and baseline changes never automatically activate a hold. Reviewers cannot edit rules, authorize users or revoke data already returned.
 
 ## Investigate an incident
 
@@ -99,5 +101,5 @@ To post the same JSON summary when events are present, configure `PAXARC_WEBHOOK
 
 - Confirm the scope runs before the handler, the path matches exactly, the account is verified and all workers use the same state. A 200 following a proposal is expected until a hold is active and enforcement enabled.
 - Check permissions, disk capacity, lock contention, clock and logs. The synchronous local store adds request work. The default local guard can continue with base rules on a store failure. Alert on lost events. Do not put SQLite on a network filesystem.
-- Keep ordinary per-process counters separate from the persisted scope counters. For multiple Python hosts, evaluate the [experimental coordinator](coordinator.md) on a private network. For Node, use the [Node API](../sdk/js/README.md) with a separate database. Settings files are portable. Databases are runtime-specific.
+- Keep ordinary per-process counters separate from the persisted scope counters. For multiple Python or Node hosts, evaluate the [experimental coordinator](coordinator.md) on a private network. For Node, use the [Node API](../sdk/js/README.md) with a separate database. Settings files are portable. Databases are runtime-specific.
 - Pin a tested source revision. Inspect [container and framework examples](https://github.com/dasante78/paxarc-examples). Stage changes in Preview. Before upgrading, stop writers and back up the private store with SQLite tooling. Restore code and its matching store together if needed. Review [security boundaries](../SECURITY.md) before deployment.

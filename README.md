@@ -4,7 +4,7 @@
 
 # Paxarc
 
-Paxarc is open-source software that protects web endpoints in Python and Node.js applications. Request rules can stop excess traffic and enforce access decisions supplied by your app. A classifier or language model can flag activity that passed those checks. Review the proposed restriction, preview which past requests it would have stopped, then pause one account’s exports without interrupting other accounts. You choose the checks, what data they see and when they run. Start in **Preview** (`monitor`) to see what a policy would block while your application keeps answering requests.
+Paxarc is open-source software that protects web endpoints in Python and Node.js applications. Request rules can stop excess traffic and enforce access decisions supplied by your app. An optional [live check](docs/live.md) can score a request before it reaches the handler. Try it in shadow mode, then choose whether a suspicious result should flag, throttle or block. A separate [background worker](docs/supervisor.md) reviews completed activity. Review the proposed restriction, preview which past requests it would have stopped, then pause one account’s exports without interrupting other accounts. You choose the checks, what data they see and when they run. Start in **Preview** (`monitor`) to see what a policy would block while your application keeps answering requests.
 
 **Try one decision in your browser.** [Compare request six](https://paxarc.com/playground/#second=rules-only&other=protect) after five failed sign-ins. The reader now has a valid session. In Preview, the app returns **200**. In Enforce mode, the same history triggers a **429** before the app runs. Change the failure limit and replay the same traffic to see who would be affected.
 
@@ -12,10 +12,29 @@ Paxarc is open-source software that protects web endpoints in Python and Node.js
 | --- | --- |
 | See why a request was flagged | Inspect the action, reason and counters in the [event replay](https://paxarc.com/engine/). |
 | Choose a policy | Compare [eight starter settings](https://paxarc.com/hub/) or tune a fixed window in the Playground. |
-| Review selected events | [Configure review steps](https://paxarc.com/specs/recipes/) and replay them in Python or Node.js. Model findings are advisory. |
+| Review selected events | [Configure review steps](https://paxarc.com/specs/recipes/) and replay them in Python or Node.js. Background findings are advisory. |
 | Measure a change | Run [PaxBench](benchmarks/README.md) against 1,300 synthetic cases and check both detections and false flags. |
 
 Local enforcement needs no account, API key or model. This is an **Apache-2.0 public alpha** distributed from source. Keep application authorization in place. Base counters reset per process. Opt in to persistent operation limits and expiring holds for shared state. Read the [operating limits](SECURITY.md) before evaluating it on a service.
+
+## Start in shadow mode
+
+In an existing FastAPI, Starlette or Flask app, use the local behavioral check without credentials.
+
+```python
+from paxarc import protect
+
+guard = protect(app, mode="monitor", ai="behavior")
+```
+
+For Express, use the [Node SDK](sdk/js/LIVE.md) from a checkout.
+
+```js
+import { protect } from "@paxarc/basic";
+app.use(protect({mode: "monitor", ai: "behavior"}));
+```
+
+Start with trusted traffic and an authenticated identity. A shared address can group unrelated users. The behavioral check needs a learning period. [Compare shadow with enforcement](https://github.com/dasante78/paxarc-examples/tree/main/apps/documents) on a fictional export, [share quotas in Django](https://github.com/dasante78/paxarc-examples/tree/main/apps/tenants), or [review an Express sign-in](https://github.com/dasante78/paxarc-examples/tree/main/apps/sessions). Open the [local console](docs/supervisor.md) with `paxarc dashboard` after setting up Python storage.
 
 ## Connect your application
 
@@ -41,7 +60,7 @@ The first fictional export succeeds. After a local scoring function flags the ev
 
 - [Set up your guard and review activity](docs/operations.md) with `paxarc setup`, `doctor`, `watch` and `investigate`. Export aggregate reports for review or opt in to an HTTPS webhook.
 - [Apply limits and review holds](docs/adaptive.md) across workers on one host. Only explicit volume rules can activate automatic holds. Model suggestions require approval.
-- [Connect Python hosts](docs/coordinator.md) through an experimental private coordinator. Test outage behavior before relying on it.
+- [Connect Python and Node hosts](docs/coordinator.md) through an experimental private coordinator. Test outage behavior before relying on it.
 
 ## Try rules, machine learning and a language model
 

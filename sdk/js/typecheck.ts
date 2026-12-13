@@ -66,3 +66,17 @@ const bounded = new Budgeted(new ScoredModel(s=>s.requests / 100),{calls:3,budge
 new Pipeline([{source:"scored",layer:"1",model:bounded}]);
 createGuard({...guardOptions(settings),defense,scope:()=>operation});
 createPipeline(settings);
+
+import { protect, Behavior, Live, RemoteDefense } from "@paxarc/basic";
+const login = protect({
+  mode:"protect", live:{"/report":new Live(new ScoredModel(({requests})=>requests>2?0.9:0.01),{
+    shadow:false, action:"throttle",behavior:new Behavior(),volume:request=>request.path.length,
+  })},
+});
+app.use(login);
+login.events.at(-1)?.live?.label;
+login.close();
+const remote = new RemoteDefense("https://coordinator.invalid",{key:new Uint8Array(32)});
+installFastify(fastify,{defense:remote,scope:()=>null,live:new Live({analyze:s=>s.requests>3?"suspicious":"normal"})});
+// @ts-expect-error A model cannot invent an enforcement action
+new Live({analyze:()=>"normal"},{action:"execute"});

@@ -1,6 +1,6 @@
 # Choose a Node review model
 
-A [pipeline](PIPELINE.md) reviews a recorded response. The guard makes
+For pre-response decisions, see [live review](LIVE.md). A [pipeline](PIPELINE.md) reviews a recorded response. The guard makes
 enforcement decisions locally. For model-assisted operator review, see
 [scoped protection](ADAPTIVE.md).
 
@@ -39,8 +39,10 @@ console.log(findings.map(f => f.label)); // ["normal", "suspicious"]
 `loadSettings(directory)` reads a regular `settings.json` of up to 8 KiB.
 The directory defaults to `PAXARC_HOME` or `.paxarc`. `PAXARC_MODE`,
 `PAXARC_PROVIDER` and `PAXARC_MODEL` override file values. Keep credentials
-in provider-specific environment variables. `guardOptions` returns only the
-mode and profile limits. Add `defense` and `scope` separately for shared
+in provider-specific environment variables. By default `guardOptions` returns
+the mode and profile limits. When `inline` is `shadow` or `enforce`, pass
+`guardOptions(settings, {sensitive:["/report"]})` to activate the configured
+reviewer for those paths. Add `defense` and `scope` separately for shared
 state. `createPipeline` creates one stage, with one concurrent model call
 and a lifetime call cap for that instance. Reuse it across events.
 

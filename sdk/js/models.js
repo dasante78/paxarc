@@ -74,7 +74,12 @@ export class ChatModel {
     } : {response_format:{type:"json_object"},max_tokens:this.maxTokens};
     const headers = this.#token ? {authorization:"Bearer "+this.#token} : {};
     const data = await post(this.endpoint, {model:this.model, messages, stream:false,...options},headers,signal);
-    return readLabel((this.ollama ? data : data.choices[0]).message.content);
+    const result=this.ollama ? data : data.choices[0];
+    if(this.ollama ? result.done===false || (result.done_reason!==undefined && result.done_reason!=="stop")
+      : result.finish_reason!==undefined && result.finish_reason!=="stop") {
+      throw new Error("Incomplete chat response");
+    }
+    return readLabel(result.message.content);
   }
 }
 

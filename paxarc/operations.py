@@ -55,7 +55,45 @@ def register(commands):
     setup.add_argument("--timeout", type=float, default=8)
     setup.add_argument("--budget", type=int, default=0)
     setup.add_argument("--cost-per-call", type=int, default=0)
-    add("doctor", "Check local settings, provider configuration and storage")
+    setup.add_argument("--inline", choices=("off", "shadow", "enforce"), default="off")
+    setup.add_argument("--latency-ms", type=int, default=200)
+    for field in ("action", "fallback"):
+        setup.add_argument(
+            "--" + field, choices=("flag", "allow", "block", "throttle"), default="flag"
+        )
+    doctor = add("doctor", "Check local settings, provider configuration and storage")
+    doctor.add_argument(
+        "--connect",
+        action="store_true",
+        help="Send one synthetic test to the configured reviewer",
+    )
+    supervisor = add(
+        "supervise", "Review recent windows with a resumable background worker"
+    )
+    supervisor.add_argument("--once", action="store_true")
+    supervisor.add_argument("--propose", action="store_true")
+    supervisor.add_argument("--interval", type=float, default=5)
+    supervisor.add_argument("--limit", type=int, default=10)
+    supervisor.add_argument(
+        "--renew-seconds",
+        type=int,
+        help="Explicitly renew worker call and cost allowance at this interval",
+    )
+    supervisor.add_argument("--webhook", action="store_true")
+    add("analyses", "Show private model explanations and evidence").add_argument(
+        "--limit", type=int, default=20
+    )
+    add("storage", "Inspect storage or set the database ceiling").add_argument(
+        "--max-mb", type=int
+    )
+    undo = add("undo-limit", "Undo the latest retained change to a specific cap")
+    undo.add_argument("id", type=int)
+    undo.add_argument("--version", type=int, required=True)
+    starter = add(
+        "suggest",
+        "Generate local starter limits for operator review without applying changes",
+    )
+    starter.add_argument("--limit", type=int, default=1000)
     add("status", "Display saved protection settings and counters")
     add("rules", "List shared operation limits")
     for cmd in ("logs", "incidents", "history"):
@@ -70,6 +108,17 @@ def register(commands):
     for cmd in ("preview", "approve", "reject", "rollback"):
         sub = add(cmd, cmd.capitalize() + " one scoped temporary restriction")
         sub.add_argument("id", type=int)
+        if cmd in ("preview", "approve"):
+            sub.add_argument(
+                "--pause",
+                action="store_true",
+                help="Explicitly request a full pause instead of a cap",
+            )
+            sub.add_argument(
+                "--cap",
+                type=int,
+                help="Temporary per-window attempt cap instead of a full pause",
+            )
         if cmd != "preview":
             sub.add_argument(
                 "--version",
@@ -134,6 +183,10 @@ def _setup(args, root, db):
         timeout=args.timeout,
         budget=args.budget,
         cost_per_call=args.cost_per_call,
+        inline=args.inline,
+        action=args.action,
+        fallback=args.fallback,
+        latency_ms=args.latency_ms,
     )
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if db.exists() or (root / "settings.json").exists():
@@ -219,18 +272,66 @@ def run(args, parser):
             and not 1 <= args.limit <= 1000
         ):
             raise ValueError("limit must be from 1 to 1000")
+        if args.cmd == "dashboard":
+            from .console import serve
+
+            return serve(defense, settings, args.port)
+        if args.cmd == "storage":
+            return _show(defense.storage(args.max_mb))
+        if args.cmd == "undo-limit":
+            return _show(defense.undo_limit(args.id, expected_version=args.version))
+        if args.cmd == "suggest":
+            return _show(_suggest(defense.events(args.limit)))
+        if args.cmd == "analyses":
+            from .supervisor import analyses
+
+            return _show(analyses(defense, args.limit))
+        if args.cmd == "supervise":
+            return _supervise(args, settings, defense)
         if args.cmd in ("doctor", "status"):
             if args.cmd == "doctor":
                 create_reviewer(
                     settings.provider,
                     model=settings.model,
                     local_only=settings.local_only,
+                    max_tokens=settings.max_tokens,
+                    timeout=settings.timeout,
                 )
                 if settings.provider == "jev":
                     from importlib.util import find_spec
 
                     if not find_spec("typesafe_sdk"):
                         raise ValueError("Install the decision extra")
+                if args.connect:
+                    result = asyncio.run(
+                        review_events(
+                            defense,
+                            [
+                                {
+                                    "id": 0,
+                                    "status": 200,
+                                    "requests": 1,
+                                    "failures": 0,
+                                    "reason": "normal",
+                                    "action": "allow",
+                                    "window": 60,
+                                }
+                            ],
+                            make_pipeline(settings),
+                        )
+                    )
+                    if result[0]["label"] not in ("normal", "suspicious", "uncertain"):
+                        raise ValueError(
+                            "No valid response. Check model, credentials, budget and timeout."
+                        )
+                    return _show(
+                        {
+                            "provider": settings.provider,
+                            "provider_contacted": settings.provider != "statistics",
+                            "synthetic": True,
+                            "label": result[0]["label"],
+                        }
+                    )
             return _show(
                 {
                     "guard": settings.mode,
@@ -267,8 +368,17 @@ def run(args, parser):
                 )
             )
         if args.cmd == "preview":
-            return _show(defense.preview(args.id))
-        if args.cmd in ("approve", "reject", "rollback"):
+            return _show(defense.preview(args.id, cap=args.cap, pause=args.pause))
+        if args.cmd == "approve":
+            return _show(
+                defense.approve(
+                    args.id,
+                    expected_version=args.version,
+                    cap=args.cap,
+                    pause=args.pause,
+                )
+            )
+        if args.cmd in ("reject", "rollback"):
             return _show(
                 getattr(defense, args.cmd)(args.id, expected_version=args.version)
             )
@@ -282,3 +392,62 @@ def run(args, parser):
         parser.error(str(exc))
     except KeyboardInterrupt:
         return
+
+
+def _suggest(rows):
+    from collections import Counter, defaultdict
+    from statistics import median
+
+    groups = Counter(
+        (r["operation"], r["scope"], r["start"])
+        for r in rows
+        if 200 <= r["status"] < 300
+    )
+    totals = defaultdict(list)
+    for (op, _, _), count in groups.items():
+        totals[op].append(count)
+    return [
+        {
+            "operation": op,
+            "successful_windows": len(items),
+            "candidate": max(2, round(2 * median(items))) if len(items) >= 3 else None,
+            "applied": False,
+        }
+        for op, items in sorted(totals.items())
+    ]
+
+
+def _supervise(args, settings, defense):
+    from .supervisor import Supervisor
+
+    if (
+        not 0.1 <= args.interval <= 3600
+        or args.renew_seconds is not None
+        and not 60 <= args.renew_seconds <= 86400
+    ):
+        raise ValueError("Use interval 0.1–3600 seconds and renewal 60–86400 seconds")
+    if args.webhook and not os.getenv("PAXARC_WEBHOOK_URL"):
+        raise ValueError("PAXARC_WEBHOOK_URL required")
+    worker = Supervisor(defense, settings, propose=args.propose)
+    start = time.monotonic()
+    while True:
+        stats = worker.poll(args.limit)
+        if args.once or stats["reviewed"]:
+            _show(stats)
+        if args.webhook and stats["suspicious"]:
+            notify(stats)
+        if args.once:
+            return
+        if not worker.remaining and not args.renew_seconds:
+            if settings.provider != "statistics":
+                raise ValueError(
+                    "Worker allowance exhausted. Review usage before restarting or configure --renew-seconds"
+                )
+            # Local statistics are free. Throttle at the poll rate.
+            if not settings.calls:
+                raise ValueError("No calls configured")
+            worker.remaining = worker.allowance
+        time.sleep(args.interval)
+        if args.renew_seconds and time.monotonic() - start >= args.renew_seconds:
+            worker.remaining = worker.allowance
+            start = time.monotonic()

@@ -2,7 +2,8 @@ import { performance } from "node:perf_hooks";
 import { SignalSchema, finding } from "./contracts.js";
 
 const emptySchema = new SignalSchema();
-const flags = ["auth_failure", "auth_limit", "rate_limit", "ownership", "adaptive_block", "operation_limit", "tenant_limit"];
+const flags = ["auth_failure", "auth_limit", "rate_limit", "ownership", "adaptive_block", "operation_limit", "tenant_limit",
+  "live_block","live_throttle","live_flag","live_shadow","live_unavailable","coordinator_unavailable"];
 const labels = ["normal", "suspicious", "uncertain"];
 
 function integer(name, value, min, max) {
@@ -47,7 +48,7 @@ function guardFinding(reason) {
   let label = "suspicious";
   if (reason === "normal") label = "normal";
   if (reason === "reset") label = "skipped";
-  if (reason === "unknown_reason") label = "unavailable";
+  if (["unknown_reason","live_unavailable","coordinator_unavailable"].includes(reason)) label = "unavailable";
   return finding({ layer: "0", source: "guard", label, evidence: [reason] });
 }
 

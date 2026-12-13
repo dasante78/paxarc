@@ -1,6 +1,6 @@
 # Paxarc for Node.js
 
-Open-source ESM alpha for Express 5 and [Fastify 5](https://github.com/dasante78/paxarc/blob/main/sdk/js/FASTIFY.md). The guard makes
+Open-source ESM alpha for Express 5 and [Fastify 5](https://github.com/dasante78/paxarc/blob/main/sdk/js/FASTIFY.md). The default guard makes
 decisions locally with Node.js built-ins. It needs no model, account or network
 service. Basic counters are per guard. Optional [shared protection](ADAPTIVE.md)
 adds persistent caps and reversible restrictions per tenant, account and
@@ -8,6 +8,20 @@ operation. Run `npm run adaptive` after installing dependencies on Node 24
 with a POSIX filesystem to try approval and rollback without an API key.
 
 [Playground](https://paxarc.com/playground/) · [Documentation](https://paxarc.com/docs/) · [Benchmarks](https://paxarc.com/labs/)
+
+## Optional live protection
+
+Use [request-time checks](LIVE.md) to add shadow classification, local ML,
+behavioral history, uncertainty escalation or a shared coordinator. Always
+verify access in the application. This example assumes an existing Express
+app and uses local shadow review with the default monitor policy.
+
+```js
+import { protect } from "@paxarc/basic";
+
+const gate = protect({ ai: "behavior", sensitive: ["/report"] });
+app.use(gate);
+```
 
 ## Optional review after the response
 

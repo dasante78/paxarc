@@ -121,6 +121,37 @@ def _incident(db, key):
     return _one(db, "SELECT * FROM incidents WHERE id=?", (_bounded(key, 2**63 - 1),))
 
 
+def _suggested_cap(db, incident):
+    item = db.execute(
+        "SELECT cap FROM analyses WHERE incident_id=? AND recommendation='limit' ORDER BY event_id DESC LIMIT 1",
+        (incident,),
+    ).fetchone()
+    return item[0] if item else None
+
+
+def _migrate(db):
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version == 0:
+        # This runs under the same immediate transaction as opening the store.
+        db.execute(
+            "CREATE TABLE temporary_caps(incident_id INTEGER PRIMARY KEY, cap INTEGER NOT NULL)"
+        )
+        db.execute("""CREATE TABLE analyses (
+            event_id INTEGER PRIMARY KEY, created INTEGER, lease TEXT, until INTEGER,
+            attempts INTEGER, provider TEXT, label TEXT, severity TEXT, explanation TEXT,
+            recommendation TEXT, cap INTEGER, incident_id INTEGER, evidence TEXT)""")
+        db.execute("CREATE INDEX analysis_age ON analyses(created)")
+        db.execute("CREATE INDEX analysis_case ON analyses(incident_id)")
+        db.execute("CREATE INDEX event_group ON events(scope,start,id)")
+        db.execute("CREATE TABLE storage (max_mb INTEGER)")
+        db.execute("INSERT INTO storage VALUES(512)")
+        db.execute("PRAGMA user_version=1")
+    elif version != 1:
+        raise ValueError(
+            "Unknown storage version. Upgrade the SDK before opening this database"
+        )
+
+
 class Defense:
     """Optional persistent behavior windows, scoped limits and reversible holds.
 
@@ -176,6 +207,7 @@ class Defense:
                     "INSERT INTO config VALUES (?,?,0)",
                     (secrets.token_bytes(32), json.dumps(settings)),
                 )
+            _migrate(db)
             config = _one(db, "SELECT secret, settings FROM config")
             self._secret = config["secret"]
             if type(self._secret) is not bytes or len(self._secret) != 32:
@@ -211,6 +243,10 @@ class Defense:
             # A replaced database must not inherit another guard's settings.
             if _one(db, "SELECT secret FROM config")["secret"] != self._secret:
                 raise ValueError("Defense database changed")
+            # SQLite's page ceiling is connection-local. Apply it to every writer.
+            mb = _bounded(db.execute("SELECT max_mb FROM storage").fetchone()[0], 65536)
+            size = db.execute("PRAGMA page_size").fetchone()[0]
+            db.execute(f"PRAGMA max_page_count={mb * 1048576 // size}")
             now = int(self._clock())
             while expired := db.execute(
                 "SELECT * FROM incidents WHERE state IN ('active','pending') AND expires<=? LIMIT 128",
@@ -224,6 +260,11 @@ class Defense:
             db.execute("DELETE FROM counters WHERE start<=?", (cutoff,))
             db.execute(
                 "DELETE FROM incidents WHERE created<=? AND state!='active'", (cutoff,)
+            )
+            db.execute("DELETE FROM analyses WHERE created<=?", (cutoff,))
+            db.execute(
+                "DELETE FROM temporary_caps WHERE NOT EXISTS (SELECT 1 FROM incidents WHERE id=incident_id)",
+                (),
             )
             yield db, now
 
@@ -264,15 +305,21 @@ class Defense:
                 (operation, key),
             ).fetchone()[0]
             active = db.execute(
-                "SELECT expires FROM incidents WHERE scope=? AND state='active'", (key,)
+                "SELECT expires,cap FROM incidents LEFT JOIN temporary_caps ON id=incident_id WHERE scope=? AND state='active'",
+                (key,),
             ).fetchone()
             reason, retry = "normal", 0
-            if active:
+            if active and active["cap"] is None:
                 reason, retry = "adaptive_block", active["expires"] - now
             elif team_cap and team_requests > team_cap[0]:
                 reason, retry = "tenant_limit", team_start + self.window - now
             elif cap is not None and requests > cap:
                 reason, retry = "operation_limit", start + self.window - now
+            elif active and requests > active["cap"]:
+                reason, retry = (
+                    "operation_limit",
+                    min(active["expires"], start + self.window) - now,
+                )
             return {
                 "scope": key,
                 "operation": operation,
@@ -441,7 +488,7 @@ class Defense:
             ).fetchone()[0]
             return self._propose(db, now, event, event_id, count, None, "review")
 
-    def preview(self, incident_id):
+    def preview(self, incident_id, *, cap=None, pause=False):
         """Counterfactual count on retained traffic, not a forecast of future harm."""
         with self._transaction() as (db, _):
             row = _incident(db, incident_id)
@@ -453,12 +500,66 @@ class Defense:
                 FROM events WHERE scope=?""",
                 (row["scope"],),
             )
-            return dict(row, **counts, ttl=self.ttl, current_version=_version(db))
+            active_cap = db.execute(
+                "SELECT cap FROM temporary_caps WHERE incident_id=?", (incident_id,)
+            ).fetchone()
+            if type(pause) is not bool or (pause and cap is not None):
+                raise ValueError("Choose either a cap or a full pause")
+            suggested = _suggested_cap(db, incident_id)
+            if row["state"] != "pending":
+                cap = active_cap[0] if active_cap else None
+            elif cap is None and not pause:
+                cap = suggested
+            if cap is not None:
+                _bounded(cap, 100000)
+                counts.update(
+                    _one(
+                        db,
+                        """WITH replay AS (
+                    SELECT status,action,row_number() OVER(PARTITION BY start ORDER BY id) attempt
+                    FROM events WHERE scope=?)
+                    SELECT count(*) AS would_block,
+                    count(CASE WHEN status BETWEEN 200 AND 299 THEN 1 END) AS successful
+                    FROM replay WHERE attempt>? AND action!='block'""",
+                        (row["scope"], cap),
+                    )
+                )
+            outcome = _one(
+                db,
+                """SELECT count(*) AS observed,
+                count(CASE WHEN action='block' AND reason IN ('operation_limit','adaptive_block') THEN 1 END) AS stopped,
+                count(CASE WHEN status BETWEEN 200 AND 299 THEN 1 END) AS served
+                FROM events WHERE scope=? AND version >=
+                (SELECT version FROM history WHERE incident_id=? AND action IN ('active','auto') ORDER BY id DESC LIMIT 1)
+                AND version < COALESCE((SELECT version FROM history WHERE incident_id=? AND action IN ('rolled_back','expired') ORDER BY id DESC LIMIT 1),9223372036854775807)""",
+                (row["scope"], incident_id, incident_id),
+            )
+            return dict(
+                row,
+                **counts,
+                ttl=self.ttl,
+                current_version=_version(db),
+                cap=cap,
+                outcomes=outcome,
+                suggested_cap=suggested,
+            )
 
     def _transition(self, db, now, row, state):
         key, number = row["scope"], row["id"]
         changed = "active" in (row["state"], state)
-        version = _audit(db, now, state, row["operation"], key, number, changed=changed)
+        limit = db.execute(
+            "SELECT cap FROM temporary_caps WHERE incident_id=?", (number,)
+        ).fetchone()
+        version = _audit(
+            db,
+            now,
+            state,
+            row["operation"],
+            key,
+            number,
+            changed=changed,
+            cap=limit[0] if limit else None,
+        )
         db.execute(
             "UPDATE incidents SET state=?, version=?, expires=? WHERE id=?",
             (
@@ -469,7 +570,7 @@ class Defense:
             ),
         )
 
-    def _decide(self, incident_id, state, expected_version):
+    def _decide(self, incident_id, state, expected_version, cap=None, pause=False):
         with self._transaction() as (db, now):
             row = _incident(db, incident_id)
             if expected_version is not None and (
@@ -486,11 +587,27 @@ class Defense:
                 ).fetchone()
             ):
                 raise ValueError("Scope already has an active restriction")
+            if type(pause) is not bool or (pause and cap is not None):
+                raise ValueError("Choose either a cap or a full pause")
+            if (
+                state == "active"
+                and cap is None
+                and not pause
+                and _suggested_cap(db, incident_id) is not None
+            ):
+                raise ValueError(
+                    "A temporary cap was suggested. Specify --cap N or explicitly choose --pause"
+                )
+            if cap is not None:
+                db.execute(
+                    "INSERT INTO temporary_caps VALUES (?,?)",
+                    (incident_id, _bounded(cap, 100000)),
+                )
             self._transition(db, now, row, state)
             return _incident(db, incident_id)
 
-    def approve(self, incident_id, *, expected_version=None):
-        return self._decide(incident_id, "active", expected_version)
+    def approve(self, incident_id, *, expected_version=None, cap=None, pause=False):
+        return self._decide(incident_id, "active", expected_version, cap, pause)
 
     def reject(self, incident_id, *, expected_version=None):
         return self._decide(incident_id, "rejected", expected_version)
@@ -543,6 +660,59 @@ class Defense:
                 "scope": scope,
                 "cap": limit,
                 "version": version,
+            }
+
+    def undo_limit(self, history_id, *, expected_version, operation_only=False):
+        """Restore the last retained change to one precise limit."""
+        with self._transaction() as (db, now):
+            if type(expected_version) is not int or _version(db) != expected_version:
+                raise ValueError("Policy changed. Reload history")
+            row = _one(
+                db,
+                "SELECT * FROM history WHERE id=? AND action='limit'",
+                (_bounded(history_id, 2**63 - 1),),
+            )
+            if operation_only and row["scope"]:
+                raise ValueError("Use the CLI for a scoped change")
+            args = row["operation"], row["scope"]
+            if db.execute(
+                "SELECT 1 FROM history WHERE id>? AND operation=? AND scope=? AND action='limit'",
+                (history_id, *args),
+            ).fetchone():
+                raise ValueError("A later edit superseded this limit")
+            cap = row["previous_cap"]
+            version = _audit(
+                db,
+                now,
+                "limit",
+                *args,
+                previous_cap=row["cap"],
+                cap=cap,
+                changed=cap != row["cap"],
+            )
+            if cap is None:
+                db.execute("DELETE FROM limits WHERE operation=? AND scope=?", args)
+            else:
+                db.execute(
+                    "INSERT OR REPLACE INTO limits VALUES(?,?,?,?)",
+                    (*args, cap, version),
+                )
+            return {"restored": cap, "version": version, "operation": row["operation"]}
+
+    def storage(self, max_mb=None):
+        with self._transaction() as (db, _):
+            used = (
+                db.execute("PRAGMA page_count").fetchone()[0]
+                * db.execute("PRAGMA page_size").fetchone()[0]
+            )
+            if max_mb is not None:
+                if _bounded(max_mb, 65536) * 1048576 < used:
+                    raise ValueError("Ceiling is below current database size")
+                db.execute("UPDATE storage SET max_mb=?", (max_mb,))
+            return {
+                "bytes": used,
+                "max_mb": db.execute("SELECT max_mb FROM storage").fetchone()[0],
+                "schema": 1,
             }
 
     def _list(self, table, limit):

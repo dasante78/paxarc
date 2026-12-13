@@ -20,6 +20,10 @@ _FLAGS = (
     "adaptive_block",
     "operation_limit",
     "tenant_limit",
+    "live_block",
+    "live_throttle",
+    "live_flag",
+    "live_shadow",
 )
 
 
@@ -63,7 +67,7 @@ class Stage:
 
 def _guard_finding(event: Event) -> Finding:
     reason = event.reason
-    if reason == "coordinator_unavailable":
+    if reason in ("coordinator_unavailable", "live_unavailable"):
         label = "unavailable"
     elif reason == "reset":
         label = "skipped"

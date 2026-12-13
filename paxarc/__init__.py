@@ -1,12 +1,14 @@
-"""Paxarc, local deterministic enforcement with optional advisory review."""
+"""Paxarc, request rules with optional inline and background model checks."""
 
 from .adapters import install_flask, wrap_asgi, wrap_wsgi
 from .adaptive import Defense
+from .behavior import Behavior
 from .decision import DecisionModel, GeminiDecisionModel
 from .durable import SQLiteInbox
 from .engine import Event, Guard, Policy, protect
 from .findings import Finding, summarize
 from .inbox import ReviewInbox
+from .live import Live, LiveDecision
 from .pipeline import Pipeline, Stage
 from .profiles import profile
 from .recipe import Reviewer, load_recipe
@@ -14,6 +16,7 @@ from .review import ChatModel, Statistics
 from .signals import Signal, SignalSchema
 
 __all__ = [
+    "Behavior",
     "ChatModel",
     "DecisionModel",
     "Defense",
@@ -21,6 +24,8 @@ __all__ = [
     "Finding",
     "GeminiDecisionModel",
     "Guard",
+    "Live",
+    "LiveDecision",
     "Pipeline",
     "Policy",
     "ReviewInbox",

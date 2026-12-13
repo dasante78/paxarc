@@ -3,6 +3,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Budgeted, createReviewer } from "./models.js";
+import { liveProvider } from "./live.js";
 import { Pipeline } from "./pipeline.js";
 
 const profiles = {
@@ -12,6 +13,7 @@ const profiles = {
 };
 const defaults = {
   mode:"monitor", profile:"rules-only", provider:"statistics", model:null, local_only:true,
+  inline:"off", action:"flag", latency_ms:200, fallback:"flag",
   max_tokens:256, calls:10, timeout:8, budget:0, cost_per_call:0,
 };
 const providers = ["statistics","ollama","openai","anthropic","compatible","gemini","jev"];
@@ -26,6 +28,11 @@ function validate(data) {
   if (!["monitor","alert","protect"].includes(mode) || !providers.includes(provider) ||
       typeof profile!=="string" || !Object.hasOwn(profiles,profile)) {
     throw new TypeError("Unknown mode, profile or provider");
+  }
+  if (!["off","shadow","enforce"].includes(settings.inline) ||
+      ![settings.action,settings.fallback].every(x=>["flag","allow","block","throttle"].includes(x)) ||
+      !Number.isInteger(settings.latency_ms) || settings.latency_ms<1 || settings.latency_ms>60000) {
+    throw new TypeError("Invalid inline settings");
   }
   if (typeof local_only!=="boolean" || (local_only && !["statistics","ollama"].includes(provider))) {
     throw new TypeError("Hosted review requires local_only: false");
@@ -55,10 +62,22 @@ export function loadSettings(directory=process.env.PAXARC_HOME || ".paxarc") {
   return validate(data);
 }
 
-export function guardOptions(settings) {
-  const {mode,profile}=validate(settings);
+export function guardOptions(settings,{sensitive}={}) {
+  const {mode,profile,inline,provider,local_only,model,max_tokens,latency_ms,action,fallback,
+    calls,budget,cost_per_call}=validate(settings);
   const [limit,failures]=profiles[profile];
-  return {mode,limit,failures,window:60};
+  const options={mode,limit,failures,window:60};
+  if(sensitive!==undefined) options.sensitive=sensitive;
+  if(inline==="off") return options;
+  if(!Array.isArray(sensitive) || !sensitive.length || !sensitive.every(v=>typeof v==="string" && v.startsWith("/"))) {
+    throw new TypeError("Inline settings require explicit sensitive paths");
+  }
+  const live=liveProvider(provider,{
+    model:model??undefined,maxTokens:max_tokens,localOnly:local_only,timeout:latency_ms/1000,action,
+    shadow:inline==="shadow",fallback,calls,budget,costPerCall:cost_per_call,
+  });
+  options.live=Object.fromEntries(sensitive.map(path=>[path,live]));
+  return options;
 }
 
 export function createPipeline(settings) {

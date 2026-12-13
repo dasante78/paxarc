@@ -7,7 +7,17 @@ flowchart TD
   P --> G
   T[Trusted identity and ownership hooks] --> G
   G --> R{Local policy}
-  R -->|Preview, log warnings or no match| F[Application and its authorization]
+  R -->|No match| SCOPE{Shared cap or active hold}
+  SCOPE -->|No match| LIVE{Optional inline check}
+  LIVE -->|Allow, flag or shadow| F[Application and its authorization]
+  LIVE -->|Enforce block or throttle| B
+  SCOPE -->|Enforce restriction| B
+  R -->|Preview match| F
+  SCOPE -->|Preview match| F
+  E --> DB[Scoped events]
+  DB --> AID[Grouped investigation]
+  AID --> HN
+  HN -->|Preview and approve| SCOPE
   R -->|Enforce and rule matched| B[Guard returns 403 or 429]
   F -->|Response starts| E[Local event]
   B --> E
@@ -54,7 +64,7 @@ The names below describe roles. Numeric IDs remain in saved review settings and 
 
 | Name | ID | Purpose |
 | --- | --- | --- |
-| Request rules | 0 | Check counts and the app’s access decision. Only this step can stop requests. |
+| Request rules | 0 | Check counts and the app’s access decision. These checks take precedence over live reviews. |
 | Statistical checks | 1 | Compare traffic with a reference. The example uses a fixed threshold. |
 | Decision models | 1.5 | Choose normal, suspicious or uncertain. See [Jev and Gemini Decisions](docs/decision.md). |
 | Chat models | 2 | Review selected details with a prompt and return a label. |
@@ -73,4 +83,4 @@ The Python [inbox](docs/inbox.md), [pipeline](docs/pipeline.md) and [Node equiva
 
 ## Reviewing automation
 
-The [automation comparison](benchmarks/automation.md) demonstrates a replaceable local classifier and an optional chat reviewer on the same recorded events. The app projects three approved context fields through SignalSchema. Only the final request in each history queues an event. The queue includes ordinary events in this experiment to measure concerns that rules miss. Model findings never feed the HTTP decision.
+The [automation comparison](benchmarks/automation.md) demonstrates a replaceable local classifier and an optional chat reviewer on the same recorded events. The app projects three approved context fields through SignalSchema. Only the final request in each history queues an event. The queue includes ordinary events in this experiment to measure concerns that rules miss. This particular comparison uses background findings. Opt-in [live models](docs/live.md) run separately, before the handler.

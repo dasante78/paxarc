@@ -29,7 +29,12 @@ def main():
     bench.add_argument(
         "--timing", action="store_true", help="Measure in-memory ASGI latency"
     )
-    commands.add_parser("dashboard", help="Show recent events in the terminal")
+    dash = commands.add_parser(
+        "dashboard", help="Serve a private local dashboard, or print legacy demo events"
+    )
+    dash.add_argument("--port", type=int, default=0)
+    dash.add_argument("--home")
+    dash.add_argument("--terminal", action="store_true")
     commands.add_parser("demo", help="Run the local sign-in example").add_argument(
         "--protect",
         action="store_true",
@@ -59,6 +64,15 @@ def main():
 
     operations.register(commands)
     args = parser.parse_args()
+    if args.cmd == "dashboard" and not args.terminal:
+        from .settings import state_dir
+
+        if (
+            args.home
+            or (state_dir() / "settings.json").exists()
+            or not Path(".paxarc/events.jsonl").exists()
+        ):
+            return operations.run(args, parser)
     if getattr(args, "operator", False):
         return operations.run(args, parser)
 

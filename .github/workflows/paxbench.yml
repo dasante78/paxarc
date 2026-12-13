@@ -32,6 +32,14 @@ jobs:
           python -m paxarc.routing_bench
           python -m paxarc.worker --demo
           python -m compat.replay --all | node sdk/js/replay.js --check
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check shared decisions from Python and Node clients
+        run: |
+          npm ci --prefix sdk/js --ignore-scripts --no-fund --no-audit
+          PYTHONPATH=. python sdk/js/coordinator-smoke.py
   javascript:
     runs-on: ubuntu-latest
     timeout-minutes: 8

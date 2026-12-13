@@ -270,3 +270,59 @@ check("only deterministic volume can promote a pending review and a rejection is
   assert.equal(defense.preview(reject.id).state,"rejected");
   assert.throws(()=>client(defense,{scope:()=>undefined})());
 });
+
+check("a proposed per-window cap can replace a full hold and expires across workers",t=>{
+  const {defense,open,time}=fixture(t,{window:10,ttl:30});
+  const run=client(defense);
+  run();run();run();
+  assert.equal(defense.preview(1).wouldBlock,3);
+  const impact=defense.preview(1,{cap:2});
+  assert.equal(impact.wouldBlock,1);
+  assert.equal(impact.successful,1);
+  assert.throws(()=>defense.approve(1,{cap:0}));
+  defense.approve(1,{expectedVersion:impact.currentVersion,cap:2});
+  const second=open();
+  const request=client(second);
+  assert.equal(request().reason,"operation_limit");
+  time(10);
+  assert.equal(request().status,200);
+  assert.equal(request().status,200);
+  assert.equal(request().reason,"operation_limit");
+  assert.equal(second.preview(1).cap,2);
+  assert.deepEqual(second.preview(1).outcomes,{observed:4,served:2,stopped:2});
+  assert.equal(request({...subject,actor:"other"}).status,200);
+  time(30);
+  assert.equal(request().status,200);
+  assert.equal(defense.history()[0].action,"expired");
+  assert.equal(defense.history()[0].cap,2);
+});
+
+check("rollback checks version and later edits on the same scope",t=>{
+  const {defense}=fixture(t);
+  const first=defense.setLimit("export",5);
+  const edit=defense.history()[0];
+  const second=defense.setLimit("export",2,{expectedVersion:first.version});
+  const revised=defense.history()[0];
+  assert.throws(()=>defense.undoLimit(edit.id,{expectedVersion:second.version}),/superseded/);
+  assert.throws(()=>defense.undoLimit(revised.id,{expectedVersion:first.version}),/changed/);
+  assert.throws(()=>defense.undoLimit(revised.id));
+  const result=defense.undoLimit(revised.id,{expectedVersion:second.version});
+  assert.equal(result.restored,5);
+  assert.equal(defense.rules()[0].cap,5);
+});
+
+check("storage ceiling persists across workers, delayed suggestions expire from event time",t=>{
+  const {defense,open,time}=fixture(t,{threshold:10});
+  assert.equal(defense.storage().schema,1);
+  assert.equal(defense.storage().maxMb,512);
+  assert.throws(()=>defense.storage(0));
+  assert(defense.storage(10).bytes>0);
+  assert.equal(open().storage().maxMb,10);
+  client(defense)();
+  time(3000);
+  const review=finding({layer:"1",label:"suspicious",source:"local"});
+  const suggestion=defense.recommend(1,[review]);
+  assert.equal(suggestion.expires,3600);
+  time(3601);
+  assert.equal(defense.preview(1).state,"expired");
+});

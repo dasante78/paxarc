@@ -77,7 +77,8 @@ class _ScopedRequest:
     # A different ticket belongs to each in-flight request, even if they
     # share a local counter or a window expires before the response arrives.
     bucket: Bucket
-    ticket: dict
+    ticket: dict | None
+    live: object | None
 
 
 def classify(policy, count, failed, denied):
@@ -113,8 +114,59 @@ class Guard:
         defense=None,
         scope=None,
         on_defense_event=None,
+        mode=None,
+        live=None,
+        ai=None,
+        model=None,
+        live_options=None,
+        max_tokens=None,
+        local_only=True,
+        adaptive=None,
+        adaptive_options=None,
+        directory=None,
     ):
-        self.policy = policy or Policy()
+        from .live import _configure
+
+        if policy is not None and mode is not None:
+            raise ValueError("Specify mode on Policy or the guard, not both")
+        self.policy = policy or Policy(mode="monitor" if mode is None else mode)
+        self.live = _configure(live, ai, model, local_only, live_options, max_tokens)
+        if adaptive is not None:
+            from .adaptive import Defense
+            from .settings import state_dir
+
+            if defense is not None or not callable(scope):
+                raise ValueError(
+                    "Use adaptive with a trusted scope hook and no explicit defense"
+                )
+            if adaptive not in ("observe", "approve", "approval", "auto"):
+                raise ValueError("Expected observe, approve or auto")
+            kind = "approval" if adaptive == "approve" else adaptive
+            path = state_dir(directory) / "defense.sqlite"
+            options = {} if adaptive_options is None else adaptive_options
+            if type(options) is not dict or options.keys() - {
+                "threshold",
+                "window",
+                "ttl",
+                "retention",
+            }:
+                raise ValueError(
+                    "Expected adaptive threshold, window, ttl or retention"
+                )
+            defense = (
+                Defense(path, create=False)
+                if path.exists()
+                else Defense(path, mode=kind, **options)
+            )
+            if defense.mode != kind:
+                raise ValueError("Existing defense mode differs")
+            if any(
+                type(value) is not int or getattr(defense, field) != value
+                for field, value in options.items()
+            ):
+                raise ValueError("Existing defense configuration differs")
+        elif directory is not None or adaptive_options is not None:
+            raise ValueError("Use directory or adaptive_options with adaptive")
         self.clock, self.sink, self.principal, self.denied = (
             clock,
             sink,
@@ -126,7 +178,13 @@ class Guard:
         self.signal_schema = signal_schema
         self.signal_provider = signal_provider
         self.inbox = inbox
-        if (defense is None) != (scope is None):
+        if (
+            defense is None
+            and scope is not None
+            and (self.live is None or not callable(scope))
+        ):
+            raise ValueError("Use scope with defense or live checks")
+        if defense is not None and scope is None:
             raise ValueError("Pair defense with a trusted scope hook")
         if defense is not None and not all(
             callable(fn)
@@ -142,7 +200,7 @@ class Guard:
         ):
             raise TypeError("A defense event hook requires a defense store")
         self.defense = defense
-        self.offload = getattr(defense, "offload", False)
+        self.offload = self.live is not None or getattr(defense, "offload", False)
         self.scope = scope
         self.on_defense_event = on_defense_event
         self._key = token_bytes(32)
@@ -190,35 +248,57 @@ class Guard:
             self._buckets.move_to_end(key)
             b.requests += 1
             count = b.requests
+            failures = b.failures
             reason = classify(p, count, b.failures, denied)
             retry = (
                 math.ceil(b.expires - now)
                 if reason in ("rate_limit", "auth_limit")
                 else 0
             )
-        if self.defense is not None:
-            target = self.scope(scope)
-            if target is not None:
-                try:
-                    ticket = self.defense.before(target, enforce=p.mode == "protect")
-                except (OSError, sqlite3.Error):
-                    logger.error("Paxarc defense store unavailable")
-                    if (
-                        reason == "normal"
-                        and getattr(self.defense, "on_unavailable", "local") == "deny"
-                    ):
-                        reason, retry = "coordinator_unavailable", 1
-                else:
-                    b = _ScopedRequest(b, ticket)
-                    if reason == "normal":
-                        reason, retry = ticket["reason"], ticket["retry"]
+        ticket = result = None
+        target = self.scope(scope) if self.scope is not None else None
+        if self.defense is not None and target is not None:
+            try:
+                ticket = self.defense.before(target, enforce=p.mode == "protect")
+            except (OSError, sqlite3.Error):
+                logger.error("Paxarc defense store unavailable")
+                if (
+                    reason == "normal"
+                    and getattr(self.defense, "on_unavailable", "local") == "deny"
+                ):
+                    reason, retry = "coordinator_unavailable", 1
+            else:
+                if reason == "normal":
+                    reason, retry = ticket["reason"], ticket["retry"]
+        # Neither a model result nor a provider error can relax a prior decision.
+        if self.live is not None and reason == "normal":
+            mapped = isinstance(self.live, dict)
+            check = self.live.get(scope["path"]) if mapped else self.live
+            if check is not None:
+                result = check.evaluate(
+                    scope,
+                    target,
+                    actor,
+                    scope["path"] if mapped else route,
+                    {
+                        "requests": count,
+                        "failures": failures,
+                        "sensitive": route != "*",
+                        "window": p.window,
+                    },
+                )
+                if result.decision.reason in ("live_throttle", "live_block"):
+                    reason = result.decision.reason
+                    retry = check.retry if reason == "live_throttle" else 0
+        if ticket is not None or result is not None:
+            b = _ScopedRequest(b, ticket, result)
         return key, b, count, reason, retry
 
     def record(self, key, b, count, reason, retry, block, status, *, scope=None):
         """Observe the response once. Optional enrichment cannot affect enforcement."""
-        ticket = None
+        ticket = live = None
         if isinstance(b, _ScopedRequest):
-            ticket, b = b.ticket, b.bucket
+            ticket, live, b = b.ticket, b.live, b.bucket
         with self._lock:
             if not block and status in (401, 403):
                 b.failures += 1
@@ -226,6 +306,10 @@ class Guard:
         label = (
             "auth_failure" if reason == "normal" and status in (401, 403) else reason
         )
+        if live is not None:
+            live.finish(status)
+            if label == "normal":
+                label = live.decision.reason
         action = (
             "block"
             if block
@@ -317,6 +401,12 @@ class Middleware:
 
 
 def protect(app, policy=None, **options):
+    if not callable(getattr(app, "add_middleware", None)):
+        if callable(getattr(app, "wsgi_app", None)):
+            from .adapters import install_flask
+
+            return install_flask(app, policy, **options)
+        raise TypeError("Use wrap_asgi or wrap_wsgi for a server entry point")
     guard = Guard(policy, **options)
     app.add_middleware(Middleware, guard=guard)
     return guard

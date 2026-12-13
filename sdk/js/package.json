@@ -63,7 +63,13 @@
     "adaptive-example.js",
     "ADAPTIVE.md",
     "settings.js",
-    "settings.d.ts"
+    "settings.d.ts",
+    "install.js",
+    "live.js",
+    "live.d.ts",
+    "coordinator.js",
+    "behavior.js",
+    "LIVE.md"
   ],
   "engines": {
     "node": ">=20.3"

@@ -45,6 +45,11 @@ const schema = `
     id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL, secret BLOB NOT NULL,
     version INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS storage (
+    id INTEGER PRIMARY KEY CHECK(id=1), maxMb INTEGER NOT NULL
+  );
+  INSERT OR IGNORE INTO storage VALUES(1,512);
+  CREATE TABLE IF NOT EXISTS temporary_caps (incidentId INTEGER PRIMARY KEY, cap INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS windows (
     scope TEXT, start INTEGER, requests INTEGER, successes INTEGER,
     PRIMARY KEY(scope,start)
@@ -107,7 +112,10 @@ export class Defense {
             !this.#one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='paxarc_node_v1'")) {
           throw new Error("Use a dedicated Node defense database");
         }
+        const revision=this.#one("PRAGMA user_version").user_version;
+        if(revision!==0 && revision!==1) throw new Error("Upgrade the SDK to read this store");
         this.#db.exec(schema);
+        if(!revision) this.#db.exec("PRAGMA user_version=1");
         const meta = this.#one("SELECT config,secret FROM paxarc_node_v1 WHERE id=1");
         if (meta && meta.config !== config) throw new Error("All workers must use the original defense settings");
         this.#key = meta?.secret ?? randomBytes(32);
@@ -131,12 +139,17 @@ export class Defense {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("Expected epoch seconds");
-      if (maintain) this.#maintain(now);
+      if (maintain) {
+        const maxMb=positive(this.#one("SELECT maxMb FROM storage").maxMb,65536);
+        const pageSize=positive(this.#one("PRAGMA page_size").page_size);
+        this.#db.exec("PRAGMA max_page_count="+Math.floor(maxMb*1048576/pageSize));
+        this.#maintain(now);
+      }
       const result = fn(now);
       this.#db.exec("COMMIT");
       return result;
     } catch (error) {
-      this.#db.exec("ROLLBACK");
+      if (this.#db.isTransaction!==false) { try {this.#db.exec("ROLLBACK");} catch { /* SQLite can roll back automatically on disk failure. */ } }
       throw error;
     }
   }
@@ -157,7 +170,8 @@ export class Defense {
 
   #maintain(now) {
     for (const row of this.#rows("SELECT * FROM incidents WHERE state IN ('active','pending') AND expires<=?",now)) {
-      const version = this.#log(now,"expired",row,row.state==="active");
+      const cap=this.#one("SELECT cap FROM temporary_caps WHERE incidentId=?",row.id)?.cap;
+      const version = this.#log(now,"expired",{...row,cap},row.state==="active");
       this.#run("UPDATE incidents SET state='expired',version=? WHERE id=?",version,row.id);
     }
     const cutoff = now - this.#settings.retention;
@@ -165,6 +179,7 @@ export class Defense {
     this.#run("DELETE FROM windows WHERE start<=?", cutoff);
     this.#run("DELETE FROM incidents WHERE created<=? AND state!='active'", cutoff);
     this.#run("DELETE FROM audit WHERE timestamp<=?", cutoff);
+    this.#run("DELETE FROM temporary_caps WHERE NOT EXISTS (SELECT 1 FROM incidents WHERE id=incidentId)");
   }
 
   #scope({tenant,actor,operation}, kind="actor") {
@@ -204,10 +219,11 @@ export class Defense {
       const aggregate = this.#count(team,now);
       const tenantCap = this.#one("SELECT cap FROM limits WHERE operation=? AND scope=?",operation,team);
       const {cap} = this.#one("SELECT min(cap) cap FROM limits WHERE operation=? AND scope IN ('',?)",operation,scope);
-      const active = this.#one("SELECT max(expires) expires FROM incidents WHERE scope=? AND state='active'",scope);
+      const active=this.#one(`SELECT expires,cap FROM incidents LEFT JOIN temporary_caps
+        ON id=incidentId WHERE scope=? AND state='active'`,scope);
       const {version} = this.#one("SELECT version FROM paxarc_node_v1");
       let reason = "normal", retry = 0;
-      if (active.expires > now) {
+      if (active && active.cap===null) {
         reason = "adaptive_block";
         retry = active.expires-now;
       } else if (tenantCap && aggregate.requests > tenantCap.cap) {
@@ -216,6 +232,9 @@ export class Defense {
       } else if (cap !== null && requests > cap) {
         reason = "operation_limit";
         retry = start + window - now;
+      } else if (active && requests>active.cap) {
+        reason="operation_limit";
+        retry=Math.min(start+window,active.expires)-now;
       }
       return {scope,operation,start,requests,reason,retry,version,enforce};
     });
@@ -267,11 +286,11 @@ export class Defense {
     });
   }
 
-  #propose(now,{scope,operation,start},eventId,reason,count,baseline,activate) {
+  #propose(now,{scope,operation,start,timestamp=now},eventId,reason,count,baseline,activate) {
     const current = this.#one("SELECT * FROM incidents WHERE scope=? AND (start=? OR state='active')",scope,start);
     if (current) return {...current};
     const state = activate ? "active" : this.#settings.mode==="observe" ? "observed" : "pending";
-    const expires = now + (activate ? this.#settings.ttl : Math.min(this.#settings.retention,3600));
+    const expires = activate ? now+this.#settings.ttl : timestamp+Math.min(this.#settings.retention,3600);
     const id = this.#run(`INSERT INTO incidents
         (scope,operation,start,reason,state,count,baseline,eventId,created,expires,version)
         VALUES(?,?,?,?,?,?,?,?,?,?,0)`,
@@ -303,7 +322,9 @@ export class Defense {
 
   #transition(id, expected, next, options={}) {
     if (Object.getPrototypeOf(options)!==Object.prototype ||
-        Object.keys(options).some(key=>key!=="expectedVersion")) throw new TypeError("Unexpected transition options");
+        Object.keys(options).some(key=>key!=="expectedVersion" && !(key==="cap" && next==="active"))) {
+      throw new TypeError("Unexpected transition options");
+    }
     const {expectedVersion} = options;
     return this.#write(now=>{
       const row = this.#incident(id);
@@ -312,7 +333,11 @@ export class Defense {
       if (next==="active" && this.#one("SELECT 1 FROM incidents WHERE scope=? AND state='active'",row.scope)) {
         throw new Error("Scope already has an active restriction");
       }
-      const version = this.#log(now,next,row,next==="active" || row.state==="active");
+      if(next==="active" && options.cap!==undefined) {
+        this.#run("INSERT INTO temporary_caps VALUES(?,?)",id,positive(options.cap,100000));
+      }
+      const cap=this.#one("SELECT cap FROM temporary_caps WHERE incidentId=?",id)?.cap;
+      const version=this.#log(now,next,{...row,cap},next==="active" || row.state==="active");
       const expires = next==="active" ? now + this.#settings.ttl : now;
       this.#run("UPDATE incidents SET state=?,version=?,expires=? WHERE id=?",next,version,expires,id);
       return this.#incident(id);
@@ -323,14 +348,52 @@ export class Defense {
   reject(id, options) { return this.#transition(id,"pending","rejected",options); }
   rollback(id, options) { return this.#transition(id,"active","rolled_back",options); }
 
-  preview(id) {
+  preview(id, options={}) {
+    if(Object.keys(options).some(k=>k!=="cap")) throw new TypeError("Unexpected preview option");
     return this.#write(now=>{
-      const row = this.#incident(id);
-      const counts = this.#one(`SELECT count(*) AS events,
-        count(*) FILTER (WHERE action!='block') AS wouldBlock,
-        count(*) FILTER (WHERE status BETWEEN 200 AND 299) AS successful
-        FROM events WHERE scope=? AND timestamp>?`,row.scope,now-this.#settings.retention);
-      return {...row,...counts,ttl:this.#settings.ttl,currentVersion:this.#version()};
+      const row=this.#incident(id);
+      const cap=this.#one("SELECT cap FROM temporary_caps WHERE incidentId=?",id)?.cap ??
+        (options.cap===undefined ? null : positive(options.cap,100000));
+      const counts=this.#one(`WITH replay AS (
+        SELECT status,action,row_number() OVER(PARTITION BY start ORDER BY id) AS attempt
+        FROM events WHERE scope=? AND timestamp>?)
+        SELECT count(*) AS events,
+          count(*) FILTER (WHERE action!='block' AND attempt>?) AS wouldBlock,
+          count(*) FILTER (WHERE status BETWEEN 200 AND 299 AND attempt>?) AS successful
+        FROM replay`,row.scope,now-this.#settings.retention,cap??0,cap??0);
+      const outcomes=this.#one(`SELECT count(*) AS observed,
+        count(*) FILTER (WHERE action='block' AND reason IN ('operation_limit','adaptive_block')) AS stopped,
+        count(*) FILTER (WHERE status BETWEEN 200 AND 299) AS served FROM events WHERE scope=?
+        AND version >= (SELECT version FROM audit WHERE incidentId=? AND action IN ('active','auto')
+          ORDER BY id DESC LIMIT 1) AND timestamp<?`,row.scope,id,row.expires);
+      return {...row,...counts,cap,outcomes:{...outcomes},ttl:this.#settings.ttl,currentVersion:this.#version()};
+    });
+  }
+
+  undoLimit(historyId,{expectedVersion}={}) {
+    if(!Number.isSafeInteger(expectedVersion)) throw new TypeError("Supply the current policy version");
+    return this.#write(now=>{
+      this.#version(expectedVersion);
+      const row=this.#one("SELECT * FROM audit WHERE id=? AND action='limit'",positive(historyId));
+      if(!row) throw new RangeError("Unknown limit edit");
+      const {scope,operation,previousCap:cap}=row;
+      if(this.#one("SELECT 1 FROM audit WHERE id>? AND operation=? AND scope=? AND action='limit'",
+        historyId,operation,scope)) throw new Error("A later edit superseded this limit");
+      const version=this.#log(now,"limit",{operation,scope,cap,previousCap:row.cap},row.cap!==cap);
+      if(cap===null) this.#run("DELETE FROM limits WHERE operation=? AND scope=?",operation,scope);
+      else this.#run("INSERT OR REPLACE INTO limits VALUES(?,?,?,?)",operation,scope,cap,version);
+      return {restored:cap,version,operation};
+    });
+  }
+
+  storage(maxMb) {
+    return this.#write(()=>{
+      const bytes=this.#one("PRAGMA page_count").page_count*this.#one("PRAGMA page_size").page_size;
+      if(maxMb!==undefined) {
+        if(positive(maxMb,65536)*1048576<bytes) throw new RangeError("Ceiling below current store size");
+        this.#run("UPDATE storage SET maxMb=?",maxMb);
+      }
+      return {bytes,maxMb:this.#one("SELECT maxMb FROM storage").maxMb,schema:1};
     });
   }
 

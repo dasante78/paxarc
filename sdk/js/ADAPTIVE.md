@@ -42,7 +42,7 @@ Start with the guard in `monitor` or `alert`. Review events before changing
 the guard to `protect`. An application denial or basic request limit takes
 precedence. A matching active restriction, tenant cap or operation cap then
 produces 429 with `Retry-After` in protect mode. Other modes report
-`would_block`. The guard never waits for a model.
+`would_block`. This path requires no model. [Live checks](LIVE.md) add an optional wait.
 
 ## Decide what needs review
 
@@ -124,6 +124,38 @@ that produced it. The [example](adaptive-example.js) demonstrates this flow.
   unavailable SQLite store during entry logs an error and falls back to
   basic guard rules. Storage failures after the response are logged.
   Monitor these errors and keep independent application authorization.
-  This is local coordination on one machine.
+  For separate hosts use the experimental [Python coordinator](LIVE.md#connect-several-hosts).
 - Guard resets leave the database intact. Drain pending work and call
   `defense.close()` on shutdown.
+
+## Preview a cap, restore a limit and check storage
+
+A temporary cap keeps permitting some requests within each window. By default
+approval still pauses the entire operation. Pass the same cap to preview and
+approval. For example, after inspecting the pending incident with ID 1, run
+
+```js
+const preview = defense.preview(1, {cap: 5});
+console.log(preview.wouldBlock, preview.successful);
+// Only after the operator has confirmed this exact change
+defense.approve(1, {cap: 5, expectedVersion: preview.currentVersion});
+console.log(defense.preview(1).outcomes);
+```
+
+Replay uses retained attempts grouped by stored window and ordered by event
+ID. Concurrent completion order can differ from admission order. Outcome
+counts describe the matching scope after activation, including overlapping
+limits. They do not establish causality. Expiry and rollback end the cap.
+
+To reverse a persistent limit edit, inspect `defense.history()` and call
+`defense.undoLimit(historyId, {expectedVersion: defense.status().version})`
+using the version reviewed by the operator. A later edit to that scope
+prevents undoing the older change.
+
+`defense.storage()` reports database bytes, schema revision and `maxMb`.
+The default ceiling is 512 MiB. Call `defense.storage(1024)` to set 1 GiB.
+This bounds database pages, excluding auxiliary files, journals and backups.
+Watch for write failures. The first updated worker adds tables to old Node
+stores and advances the schema to 1. Stop all old writers first. Back up
+offline and upgrade workers together. Old code can misinterpret temporary
+caps as full holds. Restore matching code and data together on rollback.

@@ -93,6 +93,20 @@ class Claude:
         self.model, self.max_tokens, self.timeout = model, max_tokens, timeout
 
     def analyze(self, signals, prompt):
+        result = self.generate(
+            signals,
+            prompt
+            + ' Return JSON only with a single "label" key. Use normal, suspicious or uncertain.',
+        )
+        if (
+            type(result) is not dict
+            or set(result) != {"label"}
+            or result["label"] not in ("normal", "suspicious", "uncertain")
+        ):
+            raise ValueError("Invalid response")
+        return result["label"]
+
+    def generate(self, signals, prompt, schema=None):
         req = Request(
             "https://api.anthropic.com/v1/messages",
             headers={
@@ -104,8 +118,7 @@ class Claude:
                 {
                     "model": self.model,
                     "max_tokens": self.max_tokens,
-                    "system": prompt
-                    + ' Return JSON only with a single "label" key. Use normal, suspicious or uncertain.',
+                    "system": prompt,
                     "messages": [
                         {
                             "role": "user",
@@ -127,14 +140,7 @@ class Claude:
         parts = [v["text"] for v in answer["content"] if v["type"] == "text"]
         if len(parts) != 1:
             raise ValueError("Expected one response")
-        result = json.loads(parts[0])
-        if (
-            type(result) is not dict
-            or set(result) != {"label"}
-            or result["label"] not in ("normal", "suspicious", "uncertain")
-        ):
-            raise ValueError("Invalid response")
-        return result["label"]
+        return json.loads(parts[0])
 
 
 def create_reviewer(
