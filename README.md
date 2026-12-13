@@ -1,10 +1,10 @@
-[![Paxarc — Runtime defense for your APIs. Python and Node.js middleware.](docs/paxarc.png)](https://paxarc.com/)
+[![Paxarc — Defend your endpoints with AI. Python and Node.js middleware.](docs/paxarc.png)](https://paxarc.com/)
 
 [**Try an example**](https://paxarc.com/playground/) · [Quickstart](#first-five-minutes) · [Starter settings](https://paxarc.com/hub/) · [Architecture](ARCHITECTURE.md) · [Benchmark results](https://paxarc.com/labs/)
 
 # Paxarc
 
-Paxarc is open-source API protection for Python and Node.js. Request rules can stop excess traffic and enforce access decisions supplied by your app. Add a machine learning classifier or a language model to flag suspicious activity after the response. You choose the checks, what data they see and when they run. Start in **Preview** (`monitor`) to see what a policy would block while your application keeps answering requests.
+Paxarc is open-source software that protects web endpoints in Python and Node.js applications. Request rules can stop excess traffic and enforce access decisions supplied by your app. Add a machine learning classifier or a language model to flag suspicious activity after the response. You choose the checks, what data they see and when they run. Start in **Preview** (`monitor`) to see what a policy would block while your application keeps answering requests.
 
 **Try one decision in your browser.** [Compare request six](https://paxarc.com/playground/#second=rules-only&other=protect) after five failed sign-ins. The reader now has a valid session. In Preview, the app returns **200**. In Enforce mode, the same history triggers a **429** before the app runs. Change the failure limit and replay the same traffic to see who would be affected.
 
