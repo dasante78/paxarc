@@ -1,5 +1,5 @@
 include LICENSE PYPI.md
-recursive-include paxarc *.py *.json
+recursive-include paxarc *.py *.json *.sql
 prune tests
 prune sdk
 prune benchmarks

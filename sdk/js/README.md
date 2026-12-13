@@ -9,6 +9,13 @@ with a POSIX filesystem to try approval and rollback without an API key.
 
 [Playground](https://paxarc.com/playground/) · [Documentation](https://paxarc.com/docs/) · [Benchmarks](https://paxarc.com/labs/)
 
+## Protect sensitive actions
+
+Use [action checks](ACTIONS.md) to share a rolling record or token budget
+across routes and require single-use approval before a delegated tool acts.
+Call the gate after verifying permissions and before performing the action.
+This opt-in module uses a private SQLite file on Node 22.13+ and POSIX.
+
 ## Optional live protection
 
 Use [request-time checks](LIVE.md) to add shadow classification, local ML,

@@ -36,6 +36,10 @@
     "./settings": {
       "types": "./settings.d.ts",
       "import": "./settings.js"
+    },
+    "./actions": {
+      "types": "./actions.d.ts",
+      "import": "./actions.js"
     }
   },
   "types": "./index.d.ts",
@@ -69,7 +73,12 @@
     "live.d.ts",
     "coordinator.js",
     "behavior.js",
-    "LIVE.md"
+    "LIVE.md",
+    "actions.js",
+    "actions.sql",
+    "actions.d.ts",
+    "ACTIONS.md",
+    "private-store.js"
   ],
   "engines": {
     "node": ">=20.3"

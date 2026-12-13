@@ -80,3 +80,16 @@ const remote = new RemoteDefense("https://coordinator.invalid",{key:new Uint8Arr
 installFastify(fastify,{defense:remote,scope:()=>null,live:new Live({analyze:s=>s.requests>3?"suspicious":"normal"})});
 // @ts-expect-error A model cannot invent an enforcement action
 new Live({analyze:()=>"normal"},{action:"execute"});
+
+import { ActionGate, type Action } from "@paxarc/basic/actions";
+const actions = new ActionGate("./private/actions.sqlite", {
+  inference: {window: 300, actor: {tokens: 1000}, tenant: {cost: 200}, approval: true},
+});
+const task: Action = {...operation, group:"inference", resource:"report:14", delegate:"assistant"};
+const usage = {tokens: 200, cost: 20};
+const ticket = actions.approve(task, {usage});
+const reserved = actions.reserve(task, {authorized:true, usage, ticket});
+if (reserved.allowed) actions.settle(reserved.receipt, {tokens:125, cost:15});
+// @ts-expect-error Explicit authorization is mandatory.
+actions.reserve(task, {ticket});
+actions.close();

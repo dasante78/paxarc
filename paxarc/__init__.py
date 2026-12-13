@@ -1,5 +1,6 @@
 """Paxarc, request rules with optional inline and background model checks."""
 
+from .actions import Action, ActionGate, Budget, Reservation
 from .adapters import install_flask, wrap_asgi, wrap_wsgi
 from .adaptive import Defense
 from .behavior import Behavior
@@ -16,7 +17,10 @@ from .review import ChatModel, Statistics
 from .signals import Signal, SignalSchema
 
 __all__ = [
+    "Action",
+    "ActionGate",
     "Behavior",
+    "Budget",
     "ChatModel",
     "DecisionModel",
     "Defense",
@@ -28,6 +32,7 @@ __all__ = [
     "LiveDecision",
     "Pipeline",
     "Policy",
+    "Reservation",
     "ReviewInbox",
     "Reviewer",
     "SQLiteInbox",

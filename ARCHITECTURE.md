@@ -19,7 +19,13 @@ flowchart TD
   AID --> HN
   HN -->|Preview and approve| SCOPE
   R -->|Enforce and rule matched| B[Guard returns 403 or 429]
-  F -->|Response starts| E[Local event]
+  F -->|Direct response or denial| E[Local event]
+  F -->|Sensitive action| AC{Permission, approval and budget}
+  AC -->|Denied or unavailable| E
+  AC -->|Reserve upper bound| RUN[Release bounded data or dispatch tool]
+  RUN -->|Confirmed usage| ST[Settle once]
+  ST --> E
+  RUN -->|Outcome unknown, keep reservation| E
   B --> E
   C[Typed application signals] --> V{Validate and filter}
   V -->|Log fields| E
@@ -84,3 +90,7 @@ The Python [inbox](docs/inbox.md), [pipeline](docs/pipeline.md) and [Node equiva
 ## Reviewing automation
 
 The [automation comparison](benchmarks/automation.md) demonstrates a replaceable local classifier and an optional chat reviewer on the same recorded events. The app projects three approved context fields through SignalSchema. Only the final request in each history queues an event. The queue includes ordinary events in this experiment to measure concerns that rules miss. This particular comparison uses background findings. Opt-in [live models](docs/live.md) run separately, before the handler.
+
+## Protect an action inside the handler
+
+After verifying permission, use [ActionGate](docs/actions.md) immediately before the side effect. One dedicated database can serve Python and Node on a single host. A transaction checks actor and tenant allowances, consumes any required approval and charges the maximum authorized work. A later verified settlement can release unused capacity. Rolling totals can inform a local reviewer. Only a successful reservation permits the application to proceed. Uninstrumented operations are outside this control.

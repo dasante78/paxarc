@@ -43,4 +43,4 @@ paxarc = "paxarc.cli:main"
 packages = ["paxarc"]
 
 [tool.setuptools.package-data]
-paxarc = ["profiles/*.json", "baseline.json", "console.html", "console.css", "console.js"]
+paxarc = ["actions.sql", "profiles/*.json", "baseline.json", "console.html", "console.css", "console.js"]

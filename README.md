@@ -10,6 +10,7 @@ Paxarc is open-source software that protects web endpoints in Python and Node.js
 
 | What you want to do | Where to start |
 | --- | --- |
+| Limit exports, tool permissions and model spending | [Python action checks](docs/actions.md) or [Node.js action checks](sdk/js/ACTIONS.md) share a rolling allowance across routes. |
 | See why a request was flagged | Inspect the action, reason and counters in the [event replay](https://paxarc.com/engine/). |
 | Choose a policy | Compare [eight starter settings](https://paxarc.com/hub/) or tune a fixed window in the Playground. |
 | Review selected events | [Configure review steps](https://paxarc.com/specs/recipes/) and replay them in Python or Node.js. Background findings are advisory. |
