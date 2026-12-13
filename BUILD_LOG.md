@@ -67,3 +67,7 @@ A clean installed demo reproduced 429 on both /private and the event viewer afte
 ### 2026-12-12 · Descriptive names
 
 Updated starter titles and descriptions, command help and guides. Stable profile IDs, thresholds, modes, model prompts, review strategies and serialized layer codes remain unchanged. PROFILE.md maps labels to IDs. Compare profile JSON without title and summary against 3260452. Recheck the benchmark and both SDKs before exporting the site.
+
+### 2026-12-12 · Automation benchmark
+
+Added automation_bench.py, 12 labeled fictional histories and a local Qwen snapshot with 24 loopback classifications. The benchmark scores seven reviewer combinations separately from enforcement. The two focused tests pass for archived label replay, input projection, expected statuses and a reviewer outage. See benchmarks/automation.md for commands, limitations and the proposed follow-up experiments. No live attack simulation or external model calls.

@@ -64,3 +64,7 @@ The Python [inbox](docs/inbox.md), [pipeline](docs/pipeline.md) and [Node equiva
 ### Paired policy replay
 
 [Policy experiments](benchmarks/policies.md) send fixed synthetic schedules through fresh ASGI middleware instances. The benchmark records application entry and the response independently of rule labels. It never reads deployment config, runtime logs or model outputs. The Node core replays the same schedules in CI.
+
+## Reviewing automation
+
+The [automation comparison](benchmarks/automation.md) demonstrates a replaceable local classifier and an optional chat reviewer on the same recorded events. The app projects three approved context fields through SignalSchema. Only the final request in each history queues an event. The queue includes ordinary events in this experiment to measure concerns that rules miss. Model findings never feed the HTTP decision.

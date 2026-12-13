@@ -4,7 +4,7 @@
 
 # Paxarc
 
-Paxarc is open-source middleware for Python and Node.js APIs. It counts requests and failed sign-ins, checks access decisions supplied by your app, and records which rule fired. Start in **Preview** (`monitor`) to see what a policy would block while your application keeps answering requests.
+Paxarc is open-source API protection for Python and Node.js. Request rules can stop excess traffic and enforce access decisions supplied by your app. Add a machine learning classifier or a language model to flag suspicious activity after the response. You choose the checks, what data they see and when they run. Start in **Preview** (`monitor`) to see what a policy would block while your application keeps answering requests.
 
 **Try one decision in your browser.** [Compare request six](https://paxarc.com/playground/#second=rules-only&other=protect) after five failed sign-ins. The reader now has a valid session. In Preview, the app returns **200**. In Enforce mode, the same history triggers a **429** before the app runs. Change the failure limit and replay the same traffic to see who would be affected.
 
@@ -16,6 +16,10 @@ Paxarc is open-source middleware for Python and Node.js APIs. It counts requests
 | Measure a change | Run [PaxBench](benchmarks/README.md) against 1,300 synthetic cases and check both detections and false flags. |
 
 Local enforcement needs no account, API key or model. This is an **Apache-2.0 public alpha** distributed from source. Keep application authorization in place. Counters are per process and reset on restart. Read the [operating limits](SECURITY.md) before evaluating it on a service.
+
+## Try rules, machine learning and a language model
+
+[Explore 12 fictional automation cases](https://paxarc.com/automation/) or run `python -m paxarc.automation_bench` in the checkout for the rules and a small example classifier. The [benchmark guide](benchmarks/automation.md) shows how to add a local language model and reproduce the comparison. The model reviews saved event details. It cannot block a request or grant access.
 
 ## First five minutes
 

@@ -1,5 +1,7 @@
 # PaxBench 0.2
 
+[Automation and AI review](automation.md) compares request rules, a small classifier and a local language model across 12 paired examples. It separately reports which requests were stopped and which events were flagged.
+
 For decisions in Enforce mode see the separate [paired policy experiment](policies.md). Run `python -m paxarc.cli compare` to see which requests change. The flag study below retains its original fixtures.
 
 Run from the engine checkout after installing the test extras. The module form always uses your current source tree.
