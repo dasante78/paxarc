@@ -2,7 +2,7 @@
 
 from http import HTTPStatus
 
-from .engine import Guard, Middleware
+from .engine import Guard, Middleware, block_status
 
 
 def wrap_asgi(app, policy=None, **options):
@@ -33,7 +33,7 @@ class _WSGIMiddleware:
         decision = guard.begin(scope)
         reason, retry = decision[-2:]
         if reason != "normal" and guard.policy.mode == "protect":
-            status = 429 if retry else 403
+            status = block_status(reason, retry)
             headers = [("Cache-Control", "no-store"), ("Content-Length", "0")]
             if retry:
                 headers.append(("Retry-After", str(retry)))

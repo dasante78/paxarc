@@ -12,7 +12,15 @@ from .review import ChatModel, Model
 from .signals import SignalSchema
 
 _MAX_STAGES = 16
-_FLAGS = ("auth_failure", "auth_limit", "rate_limit", "ownership")
+_FLAGS = (
+    "auth_failure",
+    "auth_limit",
+    "rate_limit",
+    "ownership",
+    "adaptive_block",
+    "operation_limit",
+    "tenant_limit",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +63,9 @@ class Stage:
 
 def _guard_finding(event: Event) -> Finding:
     reason = event.reason
-    if reason == "reset":
+    if reason == "coordinator_unavailable":
+        label = "unavailable"
+    elif reason == "reset":
         label = "skipped"
     elif reason == "normal":
         label = "normal"

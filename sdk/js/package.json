@@ -28,6 +28,14 @@
     "./recipe": {
       "types": "./recipe.d.ts",
       "import": "./recipe.js"
+    },
+    "./adaptive": {
+      "types": "./adaptive.d.ts",
+      "import": "./adaptive.js"
+    },
+    "./settings": {
+      "types": "./settings.d.ts",
+      "import": "./settings.js"
     }
   },
   "types": "./index.d.ts",
@@ -49,7 +57,13 @@
     "models.d.ts",
     "MODELS.md",
     "recipe.js",
-    "recipe.d.ts"
+    "recipe.d.ts",
+    "adaptive.js",
+    "adaptive.d.ts",
+    "adaptive-example.js",
+    "ADAPTIVE.md",
+    "settings.js",
+    "settings.d.ts"
   ],
   "engines": {
     "node": ">=20.3"
@@ -57,7 +71,8 @@
   "scripts": {
     "test": "node --test",
     "typecheck": "tsc --noEmit --strict --module nodenext --target es2022 typecheck.ts",
-    "demo": "node example.js"
+    "demo": "node example.js",
+    "adaptive": "node adaptive-example.js"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

@@ -44,3 +44,25 @@ const approved: Reviewer = { layer:"1",model:new Statistics() };
 loadRecipe({schema_version:"1.0",strategy:"cascade",timeout:1,max_calls:1,stages:[
   {layer:"1",source:"volume",when:"always"},
 ]}, {volume:approved});
+
+import { Defense, type Scope } from "@paxarc/basic/adaptive";
+import { createReviewer } from "@paxarc/basic/models";
+const defense = new Defense("./private/test.sqlite", {mode:"approval",threshold:5});
+const operation: Scope = { tenant:"team", actor:"user", operation:"report" };
+createGuard({ defense, scope: () => operation, onDefenseEvent(id, event) {
+  stack.run(event).then(findings => defense.recommend(id,findings));
+} });
+const preview = defense.preview(1);
+defense.approve(1,{expectedVersion:preview.currentVersion});
+defense.setLimit("report",10,{tenant:"team"});
+createReviewer({provider:"anthropic",model:"example",localOnly:false});
+// @ts-expect-error Scope providers must be synchronous.
+createGuard({ defense, scope: async () => operation });
+
+import { Budgeted, ScoredModel } from "@paxarc/basic/models";
+import { loadSettings, guardOptions, createPipeline } from "@paxarc/basic/settings";
+const settings = loadSettings();
+const bounded = new Budgeted(new ScoredModel(s=>s.requests / 100),{calls:3,budget:9,costPerCall:3});
+new Pipeline([{source:"scored",layer:"1",model:bounded}]);
+createGuard({...guardOptions(settings),defense,scope:()=>operation});
+createPipeline(settings);

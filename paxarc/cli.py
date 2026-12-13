@@ -55,7 +55,12 @@ def main():
         action="store_true",
         help="Export the full configuration grid as JSON",
     )
+    from . import operations
+
+    operations.register(commands)
     args = parser.parse_args()
+    if getattr(args, "operator", False):
+        return operations.run(args, parser)
 
     def show(obj):
         print(json.dumps(obj, indent=2))
@@ -102,7 +107,7 @@ def main():
     if args.cmd == "init":
         try:
             with (root / "config.json").open("x") as out:
-                json.dump(dict(profile=args.profile, mode="monitor"), out, indent=2)
+                json.dump({"profile": args.profile, "mode": "monitor"}, out, indent=2)
         except FileExistsError:
             parser.error("Existing config left unchanged")
         print("Created .paxarc/config.json")
@@ -199,13 +204,13 @@ def main():
             and (p["review"] == "statistics" or e.reason != "normal")
         ][-args.limit :]:
             show(
-                dict(
-                    at=e.timestamp,
-                    reason=e.reason,
-                    advisory=review(
+                {
+                    "at": e.timestamp,
+                    "reason": e.reason,
+                    "advisory": review(
                         e, p, fast=model("PAX_FAST"), reasoning=model("PAX_DEEP")
                     ),
-                )
+                }
             )
 
 

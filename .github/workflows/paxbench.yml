@@ -42,6 +42,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - run: node --version && npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test

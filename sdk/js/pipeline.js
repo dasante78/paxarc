@@ -2,7 +2,7 @@ import { performance } from "node:perf_hooks";
 import { SignalSchema, finding } from "./contracts.js";
 
 const emptySchema = new SignalSchema();
-const flags = ["auth_failure", "auth_limit", "rate_limit", "ownership"];
+const flags = ["auth_failure", "auth_limit", "rate_limit", "ownership", "adaptive_block", "operation_limit", "tenant_limit"];
 const labels = ["normal", "suspicious", "uncertain"];
 
 function integer(name, value, min, max) {

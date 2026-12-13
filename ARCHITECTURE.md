@@ -39,8 +39,14 @@ The package runs inside each worker. The website distributes examples and reads 
 
 1. Start with [the integration](examples/app.py). Read guard.begin and classify in [engine.py](paxarc/engine.py) to change identity or policy behavior. Requests share a per-actor bucket except for explicitly configured paths.
 2. The middleware observes 401 and 403 responses from the app, so the failure threshold affects the following request. Fixed windows expire automatically. An ownership denial applies to that request. Each worker has its own counters.
-3. Review is a separate call in [review.py](paxarc/review.py). An advisory label has no path to enforcement. The demo writes JSON lines. A normal SDK installation retains a bounded in-memory history unless a sink is provided.
+3. Review is a separate call in [review.py](paxarc/review.py). An advisory label can open a proposal through an explicit [review step](docs/operations.md). Only an operator can approve it. The demo writes JSON lines. A normal SDK installation retains a bounded in-memory history unless a sink is provided.
 4. Add a case to [runtime_bench.py](paxarc/runtime_bench.py) and a corresponding test, then [run PaxBench](benchmarks/README.md). The synthetic checks use an in-memory stub. FastAPI integration is tested separately.
+
+## Optional shared state
+
+After base checks, an authenticated scope selects a tenant, actor and operation. The [defense store](docs/adaptive.md) checks active holds and shared limits. A stricter base decision still wins. Once the response starts, the Python guard records the outcome and checks successful volume against the configured threshold and prior windows. Node observes response completion. Further review can request a time-limited hold. Only a configured volume trigger in automatic mode can skip approval. Later matching requests see the new state. A rollback or expiry ends that hold.
+
+Use local SQLite per runtime or the [experimental Python coordinator](docs/coordinator.md). The [Node guide](sdk/js/ADAPTIVE.md) covers its local store. Neither the website nor the provider receives authority to write these stores.
 
 ## What each check does
 

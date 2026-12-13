@@ -1,6 +1,8 @@
+import asyncio
 import json
 import logging
 import math
+import sqlite3
 from collections import OrderedDict, deque
 from dataclasses import asdict, dataclass, field, replace
 from hashlib import blake2s
@@ -70,6 +72,14 @@ class Bucket:
     failures: int = 0
 
 
+@dataclass(frozen=True)
+class _ScopedRequest:
+    # A different ticket belongs to each in-flight request, even if they
+    # share a local counter or a window expires before the response arrives.
+    bucket: Bucket
+    ticket: dict
+
+
 def classify(policy, count, failed, denied):
     if denied:
         return "ownership"
@@ -78,6 +88,12 @@ def classify(policy, count, failed, denied):
     if count > policy.limit:
         return "rate_limit"
     return "normal"
+
+
+def block_status(reason, retry):
+    if reason == "coordinator_unavailable":
+        return 503
+    return 429 if retry else 403
 
 
 class Guard:
@@ -94,6 +110,9 @@ class Guard:
         signal_schema=None,
         signal_provider=None,
         inbox=None,
+        defense=None,
+        scope=None,
+        on_defense_event=None,
     ):
         self.policy = policy or Policy()
         self.clock, self.sink, self.principal, self.denied = (
@@ -107,6 +126,25 @@ class Guard:
         self.signal_schema = signal_schema
         self.signal_provider = signal_provider
         self.inbox = inbox
+        if (defense is None) != (scope is None):
+            raise ValueError("Pair defense with a trusted scope hook")
+        if defense is not None and not all(
+            callable(fn)
+            for fn in (
+                scope,
+                getattr(defense, "before", None),
+                getattr(defense, "record", None),
+            )
+        ):
+            raise TypeError("Expected a defense store and a callable scope hook")
+        if on_defense_event is not None and (
+            defense is None or not callable(on_defense_event)
+        ):
+            raise TypeError("A defense event hook requires a defense store")
+        self.defense = defense
+        self.offload = getattr(defense, "offload", False)
+        self.scope = scope
+        self.on_defense_event = on_defense_event
         self._key = token_bytes(32)
         self._lock = Lock()
         self._buckets = OrderedDict()
@@ -120,7 +158,7 @@ class Guard:
         if self.sink:
             try:
                 self.sink(replace(event, signals=event.signals.copy()))
-            except Exception:
+            except Exception:  # noqa: BLE001 — isolate failures in operator callbacks
                 logger.error("Paxarc event sink failed")
 
     def reset(self):
@@ -151,16 +189,36 @@ class Guard:
                 b = self._buckets[key] = Bucket(now + p.window)
             self._buckets.move_to_end(key)
             b.requests += 1
-            reason = classify(p, b.requests, b.failures, denied)
+            count = b.requests
+            reason = classify(p, count, b.failures, denied)
             retry = (
                 math.ceil(b.expires - now)
                 if reason in ("rate_limit", "auth_limit")
                 else 0
             )
-            return key, b, b.requests, reason, retry
+        if self.defense is not None:
+            target = self.scope(scope)
+            if target is not None:
+                try:
+                    ticket = self.defense.before(target, enforce=p.mode == "protect")
+                except (OSError, sqlite3.Error):
+                    logger.error("Paxarc defense store unavailable")
+                    if (
+                        reason == "normal"
+                        and getattr(self.defense, "on_unavailable", "local") == "deny"
+                    ):
+                        reason, retry = "coordinator_unavailable", 1
+                else:
+                    b = _ScopedRequest(b, ticket)
+                    if reason == "normal":
+                        reason, retry = ticket["reason"], ticket["retry"]
+        return key, b, count, reason, retry
 
     def record(self, key, b, count, reason, retry, block, status, *, scope=None):
         """Observe the response once. Optional enrichment cannot affect enforcement."""
+        ticket = None
+        if isinstance(b, _ScopedRequest):
+            ticket, b = b.ticket, b.bucket
         with self._lock:
             if not block and status in (401, 403):
                 b.failures += 1
@@ -182,16 +240,34 @@ class Guard:
             try:
                 values = self.signal_schema.validate(self.signal_provider(scope))
                 logged = self.signal_schema.project(values, "log")
-            except Exception:
+            except Exception:  # noqa: BLE001 — isolate failures in operator callbacks
                 values = {}
                 logger.error("Paxarc discarded invalid custom signals")
         event = Event(
             int(time()), *key, status, count, failed, label, action, retry, logged
         )
+        if ticket is not None:
+            try:
+                event_id = self.defense.record(
+                    ticket,
+                    event,
+                    window=self.policy.window,
+                    enforce=self.policy.mode == "protect",
+                )
+            except Exception:  # noqa: BLE001 — isolate failures in operator callbacks
+                logger.error("Paxarc defense event could not be recorded")
+            else:
+                if self.on_defense_event is not None:
+                    try:
+                        self.on_defense_event(
+                            event_id, replace(event, signals=logged.copy())
+                        )
+                    except Exception:  # noqa: BLE001 — isolate failures in operator callbacks
+                        logger.error("Paxarc defense event hook failed")
         if self.inbox is not None:
             try:
                 self.inbox.submit(event, values, self.signal_schema, self.policy.window)
-            except Exception:
+            except Exception:  # noqa: BLE001 — isolate failures in operator callbacks
                 logger.error("Paxarc advisory enqueue failed")
         self.emit(event)
 
@@ -204,26 +280,37 @@ class Middleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         g = self.guard
-        key, b, count, reason, retry = g.begin(scope)
+        decision = (
+            await asyncio.to_thread(g.begin, scope) if g.offload else g.begin(scope)
+        )
+        reason, retry = decision[-2:]
         block = reason != "normal" and g.policy.mode == "protect"
 
+        async def record(status):
+            if g.offload:
+                await asyncio.to_thread(g.record, *decision, block, status, scope=scope)
+            else:
+                g.record(*decision, block, status, scope=scope)
+
         if block:
-            status = 429 if retry else 403
+            status = block_status(reason, retry)
             headers = [(b"cache-control", b"no-store")]
             if retry:
                 headers.append((b"retry-after", str(retry).encode()))
-            g.record(key, b, count, reason, retry, block, status, scope=scope)
+            await record(status)
             await send(
                 {"type": "http.response.start", "status": status, "headers": headers}
             )
             await send({"type": "http.response.body", "body": b""})
             return
 
+        recorded = False
+
         async def observe(message):
-            if message["type"] == "http.response.start":
-                g.record(
-                    key, b, count, reason, retry, block, message["status"], scope=scope
-                )
+            nonlocal recorded
+            if message["type"] == "http.response.start" and not recorded:
+                recorded = True
+                await record(message["status"])
             await send(message)
 
         await self.app(scope, receive, observe)

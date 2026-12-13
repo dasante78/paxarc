@@ -2,7 +2,10 @@
 
 Open-source ESM alpha for Express 5 and [Fastify 5](https://github.com/dasante78/paxarc/blob/main/sdk/js/FASTIFY.md). The guard makes
 decisions locally with Node.js built-ins. It needs no model, account or network
-service. Each guard keeps its own counters.
+service. Basic counters are per guard. Optional [shared protection](ADAPTIVE.md)
+adds persistent caps and reversible restrictions per tenant, account and
+operation. Run `npm run adaptive` after installing dependencies on Node 24
+with a POSIX filesystem to try approval and rollback without an API key.
 
 [Playground](https://paxarc.com/playground/) · [Documentation](https://paxarc.com/docs/) · [Benchmarks](https://paxarc.com/labs/)
 
@@ -95,7 +98,7 @@ request bodies, headers, query strings and raw identities.
 
 `guard.reset()` clears windows and records a reset event. By default each
 guard holds 10,000 buckets. Set `capacity` to adjust the bound. Eviction
-removes the least recently used bucket. Restarts clear state and different
+removes the least recently used bucket. Restarts clear basic counters and different
 workers have independent limits. Keep this alpha as a supplementary control.
 
 ## Verify

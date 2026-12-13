@@ -1,10 +1,10 @@
 [![Paxarc — Defend your endpoints with AI. Python and Node.js middleware.](docs/paxarc.png)](https://paxarc.com/)
 
-[**Try an example**](https://paxarc.com/playground/) · [Quickstart](#first-five-minutes) · [Starter settings](https://paxarc.com/hub/) · [Architecture](ARCHITECTURE.md) · [Benchmark results](https://paxarc.com/labs/)
+[**Run a sample app**](https://github.com/dasante78/paxarc-examples) · [Setup guides](https://paxarc.com/docs/) · [Quickstart](#first-five-minutes) · [Starter settings](https://paxarc.com/hub/) · [Architecture](ARCHITECTURE.md) · [Benchmark results](https://paxarc.com/labs/)
 
 # Paxarc
 
-Paxarc is open-source software that protects web endpoints in Python and Node.js applications. Request rules can stop excess traffic and enforce access decisions supplied by your app. Add a machine learning classifier or a language model to flag suspicious activity after the response. You choose the checks, what data they see and when they run. Start in **Preview** (`monitor`) to see what a policy would block while your application keeps answering requests.
+Paxarc is open-source software that protects web endpoints in Python and Node.js applications. Request rules can stop excess traffic and enforce access decisions supplied by your app. A classifier or language model can flag activity that passed those checks. Review the proposed restriction, preview which past requests it would have stopped, then pause one account’s exports without interrupting other accounts. You choose the checks, what data they see and when they run. Start in **Preview** (`monitor`) to see what a policy would block while your application keeps answering requests.
 
 **Try one decision in your browser.** [Compare request six](https://paxarc.com/playground/#second=rules-only&other=protect) after five failed sign-ins. The reader now has a valid session. In Preview, the app returns **200**. In Enforce mode, the same history triggers a **429** before the app runs. Change the failure limit and replay the same traffic to see who would be affected.
 
@@ -15,7 +15,33 @@ Paxarc is open-source software that protects web endpoints in Python and Node.js
 | Review selected events | [Configure review steps](https://paxarc.com/specs/recipes/) and replay them in Python or Node.js. Model findings are advisory. |
 | Measure a change | Run [PaxBench](benchmarks/README.md) against 1,300 synthetic cases and check both detections and false flags. |
 
-Local enforcement needs no account, API key or model. This is an **Apache-2.0 public alpha** distributed from source. Keep application authorization in place. Counters are per process and reset on restart. Read the [operating limits](SECURITY.md) before evaluating it on a service.
+Local enforcement needs no account, API key or model. This is an **Apache-2.0 public alpha** distributed from source. Keep application authorization in place. Base counters reset per process. Opt in to persistent operation limits and expiring holds for shared state. Read the [operating limits](SECURITY.md) before evaluating it on a service.
+
+## Connect your application
+
+Choose a working example with setup instructions and tests. The examples repository pins both SDKs to one Git revision.
+
+| Runtime | Examples |
+| --- | --- |
+| Python | [FastAPI](https://github.com/dasante78/paxarc-examples/tree/main/python/fastapi) · [Django](https://github.com/dasante78/paxarc-examples/tree/main/python/django) · [Flask](https://github.com/dasante78/paxarc-examples/tree/main/python/flask) · [Starlette, ASGI and WSGI](https://github.com/dasante78/paxarc-examples/tree/main/python) |
+| Node.js | [Express](https://github.com/dasante78/paxarc-examples/tree/main/node/express) · [Fastify](https://github.com/dasante78/paxarc-examples/tree/main/node/fastify) · [Next.js, NestJS and Hono via Express](https://github.com/dasante78/paxarc-examples/tree/main/node) |
+
+### See one account paused and restored
+
+```sh
+git clone https://github.com/dasante78/paxarc-examples.git
+cd paxarc-examples
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m adaptive.walkthrough
+```
+
+The first fictional export succeeds. After a local scoring function flags the event, the script simulates operator approval. Alice’s next export receives **429** while Bob’s receives **200**. Rollback restores access. [Try the CLI yourself](https://github.com/dasante78/paxarc-examples/tree/main/adaptive) or run `npm run adaptive` from [sdk/js](sdk/js/ADAPTIVE.md) after installing its dependencies on Node 24.
+
+- [Set up your guard and review activity](docs/operations.md) with `paxarc setup`, `doctor`, `watch` and `investigate`. Export aggregate reports for review or opt in to an HTTPS webhook.
+- [Apply limits and review holds](docs/adaptive.md) across workers on one host. Only explicit volume rules can activate automatic holds. Model suggestions require approval.
+- [Connect Python hosts](docs/coordinator.md) through an experimental private coordinator. Test outage behavior before relying on it.
 
 ## Try rules, machine learning and a language model
 

@@ -1,7 +1,8 @@
+import type { Defense, Scope } from "./adaptive.js";
 import type { SignalSchema, SignalValues } from "./contracts.js";
 
 export type Mode = "monitor" | "alert" | "protect";
-export type Reason = "normal" | "auth_failure" | "ownership" | "auth_limit" | "rate_limit" | "reset";
+export type Reason = "normal" | "auth_failure" | "ownership" | "auth_limit" | "rate_limit" | "adaptive_block" | "operation_limit" | "tenant_limit" | "reset";
 export type Action = "allow" | "flag" | "would_block" | "block" | "reset";
 
 export interface GuardEvent {
@@ -28,6 +29,10 @@ export interface GuardOptions<TRequest> {
   sensitive?: readonly string[];
   principal?: (request: TRequest) => string | number | bigint | null | undefined;
   denied?: (request: TRequest) => boolean;
+  /** Pass both options together. Null marks a deliberately unscoped request. */
+  defense?: Defense;
+  scope?: (request:TRequest) => Scope | null;
+  onDefenseEvent?: (eventId:number, event:GuardEvent) => void;
   /** Pair with a synchronous provider of trusted application facts. */
   signalSchema?: SignalSchema;
   signalProvider?: (request: TRequest) => SignalValues;

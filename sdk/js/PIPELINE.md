@@ -3,6 +3,9 @@
 A pipeline reviews one recorded event. Its first finding reflects the guard's
 decision. Each configured stage contributes a separate finding, even when
 skipped. Reviewers cannot change the guard's response through this API.
+Use [shared protection](ADAPTIVE.md) to pair a stored event ID with the
+event via `onDefenseEvent` and send findings to `defense.recommend` for
+operator review. See [models and settings](MODELS.md) for provider setup.
 
 ## Try an offline review
 
@@ -89,7 +92,8 @@ and accepts 1–4,096 Unicode code points. Keep prompts and source names free
 of private data.
 
 Layer `0` reports `normal` for ordinary events and `suspicious` for
-`auth_failure`, `auth_limit`, `rate_limit` or `ownership`. Unknown reasons
+`auth_failure`, `auth_limit`, `rate_limit`, `ownership`, `adaptive_block`,
+`operation_limit` or `tenant_limit`. Unknown reasons
 yield `unavailable` with evidence `unknown_reason`. Calling `run` directly on
 a reset skips the guard and all stages.
 

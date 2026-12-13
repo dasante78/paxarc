@@ -1,6 +1,6 @@
 # Alpha distributions
 
-The supported test targets are Python 3.11+ and Node.js 20.3+. This alpha is evaluated against synthetic scenarios. Report regressions with the version and a minimal synthetic example. Use the [security policy](../SECURITY.md) for sensitive reports. The project has no guaranteed response window.
+The supported test targets are Python 3.11+ and Node.js 20.3+. Node's optional SQLite defense needs Node 22.13+ on POSIX. Test that feature on Node 24. This alpha is evaluated against synthetic scenarios. Report regressions with the version and a minimal synthetic example. Use the [security policy](../SECURITY.md) for sensitive reports. The project has no guaranteed response window.
 
 ## Build from a reviewed checkout
 

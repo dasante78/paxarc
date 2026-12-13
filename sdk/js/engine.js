@@ -51,7 +51,7 @@ export function createEngine({
   mode = "monitor", limit = 120, failures = 5, window = 60, capacity = 10000,
   sensitive = [], principal = () => null, denied = () => false,
   clock = () => performance.now() / 1000, sink, logger = console,
-  signalSchema, signalProvider, inbox,
+  signalSchema, signalProvider, inbox, defense, scope, onDefenseEvent,
 } = {}) {
   if (!["monitor", "alert", "protect"].includes(mode)) {
     throw new TypeError("Unknown mode");
@@ -80,12 +80,18 @@ export function createEngine({
     throw new TypeError("inbox must supply submit");
   }
 
+  if ((defense !== undefined || scope !== undefined || onDefenseEvent !== undefined) &&
+      (typeof defense?.begin !== "function" || typeof scope !== "function" ||
+        (onDefenseEvent !== undefined && typeof onDefenseEvent !== "function"))) {
+    throw new TypeError("Pair a Defense with a synchronous scope hook and optional onDefenseEvent callback");
+  }
+
   const paths = new Set(sensitive);
   const key = randomBytes(32);
   const buckets = new Map();
   const history = [];
 
-  function emit(fields, request) {
+  function emit(fields, request, ticket) {
     let values = emptySignals;
     let signals = emptySignals;
     if (signalProvider && fields.action !== "reset") {
@@ -101,6 +107,15 @@ export function createEngine({
     const event = Object.freeze({
       schema_version: "1.0", timestamp: Math.floor(Date.now() / 1000), ...fields, signals,
     });
+    if (ticket) {
+      try {
+        const id = ticket.record(event, window);
+        if (onDefenseEvent) observe(() => onDefenseEvent(id,event),
+          () => observe(() => logger.error("Paxarc defense event callback failed")));
+      } catch {
+        observe(() => logger.error("Paxarc defense event storage failed"));
+      }
+    }
     if (inbox && fields.action !== "reset") {
       observe(() => inbox.submit(event, values, signalSchema, window),
         () => observe(() => logger.error("Paxarc advisory enqueue failed")));
@@ -147,9 +162,20 @@ export function createEngine({
     buckets.set(id, bucket);
 
     const requests = ++bucket.requests;
-    const reason = classify(bucket, forbidden, failures, limit);
+    const base = classify(bucket, forbidden, failures, limit);
+    const identity = scope ? syncValue(scope(request), "scope") : null;
+    let ticket = null;
+    if (identity !== null) {
+      try {
+        ticket = defense.begin(identity, mode === "protect");
+      } catch (error) {
+        if (error?.code !== "ERR_SQLITE_ERROR") throw error;
+        observe(() => logger.error("Paxarc defense store unavailable, using local rules"));
+      }
+    }
+    const reason = base === "normal" && ticket ? ticket.reason : base;
     const retry = reason === "rate_limit" || reason === "auth_limit"
-      ? Math.ceil(bucket.expires - now) : 0;
+      ? Math.ceil(bucket.expires - now) : base === "normal" ? ticket?.retry ?? 0 : 0;
     const block = mode === "protect" && reason !== "normal";
     const status = block ? (retry ? 429 : 403) : 0;
 
@@ -167,7 +193,7 @@ export function createEngine({
       emit({
         actor, route, status: responseStatus, requests, failures: bucket.failures,
         reason: label, action, retry,
-      }, request);
+      }, request, ticket);
     }
     return { status, retry, record };
   }
