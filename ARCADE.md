@@ -1,6 +1,8 @@
-# Maintenance Arcade
+# Sandbox API key recovery
 
-Choose a puzzle to open the arcade.
+[Recover the sandbox API key](https://your-app.example/_arcade/) by clearing all eight puzzles.
+Each game unlocks one part of the key. Start anywhere and keep the same page open.
+Use the next puzzle button after each win to collect the remaining parts.
 
 | Game | Goal |
 | --- | --- |
@@ -13,7 +15,8 @@ Choose a puzzle to open the arcade.
 | [Make Ten](https://your-app.example/_arcade/#ten) | Find pairs that add up to ten |
 | [Odd Signal](https://your-app.example/_arcade/#signal) | Find six mismatched symbols |
 
-Play is logged. The puzzles have no access to application data.
+Play is logged. The sandbox key is an in-game reward with no application permissions.
+No sign-in or existing key is needed. Never enter credentials.
 
 For a text client, use https://your-app.example/_arcade/ with these relative paths.
 
@@ -22,3 +25,5 @@ For a text client, use https://your-app.example/_arcade/ with these relative pat
 3. POST `move` with `X-Arcade-Token` set to the latest token and `X-Arcade-Cell` set to one of the legal positions. The top left is 0 and the bottom right is 15.
 
 Use empty request bodies. Each accepted move returns the next board.
+When `won` is true, save the returned `keyPart` for that game. Join one part
+per game in the order shown above after `DEMO-` to reveal the sandbox key.

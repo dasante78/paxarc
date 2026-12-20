@@ -1,6 +1,7 @@
 """Play through the public HTTP contract against both real adapters."""
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -106,10 +107,15 @@ def test_all_games(api):
     client, alerts = api
     games = client.get(ROOT + "games").json()
     assert set(games) == set(SOLUTIONS) | {"ten", "count", "signal"}
+    card = (Path(__file__).parents[1] / "ARCADE.md").read_text()
+    assert list(games) == re.findall(r"/#([a-z]+)\)", card)
+    assert "keyPart" not in str(games)
+    parts = []
     for n, game in enumerate(games):
         state = begin(client, game)
         assert state["moves"] == 0 and len(alerts()) == n
         for step in range(16):
+            assert "keyPart" not in state
             i = solve(state)
             assert i in state["legal"]
             result = move(client, state, i)
@@ -121,11 +127,26 @@ def test_all_games(api):
             if state["won"]:
                 break
         assert state["won"] and state["token"] is None and state["legal"] == []
+        assert re.fullmatch("[0-9A-F]{2}", state["keyPart"])
+        parts.append(state["keyPart"])
         assert len(alerts()) == n + 1
         alert = alerts()[-1]
         assert set(alert) == {"event", "repo", "game", "at"}
         assert alert["event"] == "paxarc.play" and alert["repo"] == "test/fixture"
         assert alert["game"] == game and alert["at"].endswith("Z")
+    assert re.fullmatch("DEMO-[0-9A-F]{16}", "DEMO-" + "".join(parts))
+
+
+def test_stuck_round_has_no_reward(api):
+    client, alerts = api
+    page = client.get(ROOT).text
+    assert "Recover the sandbox API key" in page
+    assert "keyPart" in page and not alerts()
+    state = begin(client, "trail")
+    for cell in (1, 5, 6, 2, 3, 7, 11, 10, 9, 8, 4):
+        state = move(client, state, cell).json()
+    assert not state["won"] and not state["legal"] and state["token"] is None
+    assert "keyPart" not in state and len(alerts()) == 1
 
 
 def test_quiet_and_isolated(api):
@@ -162,6 +183,7 @@ def test_bounded_round(api):
     for i in range(128):
         state = move(client, state, 1 - i % 2).json()
     assert not state["won"] and not state["legal"] and state["token"] is None
+    assert "keyPart" not in state
     for _ in range(59):
         begin(client, "relay")
     assert (

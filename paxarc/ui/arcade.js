@@ -10,6 +10,20 @@ const flag = `<svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crisp
 const icon = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
 const pad = n => String(n).padStart(2, "0");
 
+// One slot per game, scoped to this page. A replay keeps the first part.
+export function createKeyChallenge(ids) {
+  const parts = new Map();
+  return state => {
+    const added = state.won && !parts.has(state.game);
+    if (added) parts.set(state.game, state.keyPart);
+    const slots = ids.map(id => parts.get(id));
+    const current = ids.indexOf(state.game);
+    const next = ids.slice(current + 1).concat(ids.slice(0, current)).find(id => !parts.has(id));
+    const key = parts.size === ids.length ? "DEMO-" + slots.join("") : null;
+    return {added, slots, next, key, count: parts.size};
+  };
+}
+
 function tile(button, state, i) {
   const value = state.board[i];
   let type = "number", name = value;
@@ -38,6 +52,7 @@ function tile(button, state, i) {
 
 export function mount(root, games, request, onState = () => {}) {
   const ids = Object.keys(games);
+  const collect = createKeyChallenge(ids);
   root.innerHTML = `
     <div class="game-bar">
       <div><span class="counter"></span><strong class="game-name"></strong></div>
@@ -48,10 +63,32 @@ export function mount(root, games, request, onState = () => {}) {
       </div>
     </div>
     <div class="playfield"><div class="board" role="group" aria-label="Game board"></div></div>
-    <div class="game-footer"><p role="status"></p><span class="moves"></span></div>`;
+    <div class="game-footer">
+      <p role="status"></p><span class="moves"></span>
+      <button class="continue" hidden></button>
+    </div>
+    <div class="vault">
+      <svg viewBox="0 0 24 16" aria-hidden="true" shape-rendering="crispEdges">
+        <path fill="#ffb348" fill-rule="evenodd" d="M3 2h7v2h2v2h11v6h-3v-2h-2v2h-3v-2h-3v2h-2v2H3v-2H1V4h2zM4 6v4h4V6z"/>
+        <path fill="#ffe3a3" d="M3 2h7v2H3zM1 4h2v4H1zm11 2h11v2H12z"/>
+      </svg>
+      <strong>Sandbox API key</strong>
+      <span class="collected"></span>
+      <div class="parts" aria-hidden="true"></div>
+      <code class="reward" hidden></code>
+    </div>`;
   const find = s => root.querySelector(s);
   const status = find('[role="status"]');
   const controls = [...root.querySelectorAll(".actions button")];
+  const advance = find(".continue");
+  const pieces = ids.map(id => {
+    const piece = document.createElement("span");
+    piece.title = games[id].name;
+    piece.textContent = "··";
+    find(".parts").append(piece);
+    return piece;
+  });
+  find(".collected").textContent = "0 / " + ids.length;
   const board = find(".board");
   const initial = root.hasAttribute("data-server") ? ids.indexOf(location.hash.slice(1)) : 0;
   let current = Math.max(initial, 0), state, busy = false;
@@ -76,13 +113,41 @@ export function mount(root, games, request, onState = () => {}) {
       state = await request(game, restart ? null : state, cell);
       tiles.forEach((button, i) => tile(button, state, i));
       const stuck = !state.legal.length;
-      status.textContent = state.won ? "Cleared! Try the next game." :
-        stuck ? "Round over. Restart to try again." : games[game].hint;
+      advance.hidden = true;
+      find(".moves").hidden = false;
+      status.textContent = stuck ? "Round over. Restart to try again." : games[game].hint;
+      if (state.won) {
+        const {added, slots, next, key, count} = collect(state);
+        pieces[current].textContent = slots[current];
+        pieces[current].classList.add("found");
+        find(".collected").textContent = count + " / " + ids.length;
+        if (key) {
+          find(".parts").hidden = true;
+          find(".reward").hidden = false;
+          find(".reward").textContent = key;
+          status.textContent = "All puzzles cleared! Your demo key grants no access.";
+        } else {
+          status.textContent = added ? "Key part recovered! " + count + " of " + ids.length + "." :
+            "Already collected. Try another puzzle.";
+          find(".moves").hidden = true;
+          advance.hidden = false;
+          advance.textContent = "Play " + games[next].name + " →";
+          advance.onclick = () => {
+            if (busy) return;
+            current = ids.indexOf(next);
+            update();
+          };
+        }
+      }
       find(".moves").textContent = game === "signal" ? (state.streak || 0) + " / 6" :
         pad(state.moves) + (state.moves === 1 ? " move" : " moves");
-      if (keyboard) (stuck ? controls[1] : tiles[state.legal[0]]).focus({preventScroll: true});
+      if (keyboard) {
+        const target = stuck ? (advance.hidden ? controls[1] : advance) : tiles[state.legal[0]];
+        target.focus({preventScroll: true});
+      }
       onState(state);
     } catch (err) {
+      advance.hidden = true;
       status.textContent = err.message + " Restart to retry.";
       tiles.forEach(b => { b.disabled = true; });
     } finally {
@@ -106,7 +171,7 @@ export function mount(root, games, request, onState = () => {}) {
   update();
 }
 
-const server = document.querySelector("#arcade[data-server]");
+const server = typeof document !== "undefined" && document.querySelector("#arcade[data-server]");
 if (server) {
   const call = async (path, headers) => {
     const result = await fetch(path, {method: headers ? "POST" : "GET", headers, credentials: "omit",

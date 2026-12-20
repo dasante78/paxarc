@@ -84,3 +84,6 @@ def play(state, i):
     else:
         raise ValueError("unknown game")
     state["won"] = won
+    if won:
+        # A two-character game reward. Never read keys or reuse a round token.
+        state["keyPart"] = f"{random.randrange(256):02X}"

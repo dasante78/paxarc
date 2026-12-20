@@ -1,6 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {protect} from "@paxarc/basic";
+import {createKeyChallenge} from "../paxarc/ui/arcade.js";
+
+test("the key needs eight different wins, retains the first part and follows catalog order", () => {
+  const games = ["relay", "blackout", "trail", "slide", "queens", "count", "ten", "signal"];
+  const collect = createKeyChallenge(games);
+  const win = i => collect({game: games[i], won: true, keyPart: "A" + i});
+  assert.equal(collect({game: "slide", won: false}).count, 0);
+  assert.equal(win(7).next, "relay");
+  assert.equal(win(1).next, "trail");
+  assert.equal(win(0).next, "trail");
+  const replay = collect({game: "relay", won: true, keyPart: "FF"});
+  assert.equal(replay.added, false);
+  assert.equal(replay.count, 3);
+  assert.equal(replay.slots[0], "A0");
+  for (const i of [6, 2, 3, 5]) assert.equal(win(i).key, null);
+  const complete = win(4);
+  assert.equal(complete.key, "DEMO-A0A1A2A3A4A5A6A7");
+  assert.equal(complete.next, undefined);
+  assert.equal(win(4).key, complete.key);
+  assert.equal(createKeyChallenge(games)({game: "relay", won: false}).count, 0);
+});
 
 function post(handler, route, headers) {
   let status;

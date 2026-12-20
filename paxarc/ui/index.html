@@ -4,18 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Maintenance Arcade</title>
+  <title>Sandbox API key recovery · Maintenance Arcade</title>
   <link rel="stylesheet" href="arcade.css">
   <script type="module" src="arcade.js"></script>
 </head>
 <body class="arcade-page">
   <main>
-    <h1>Maintenance Arcade</h1>
+    <h1>Recover the sandbox API key</h1>
+    <p>Win all eight puzzles to reveal the key. Each game holds one part. Keep this page open to save your progress.</p>
     <div id="arcade" data-server>Loading puzzles…</div>
-    <p>Play is logged. Games have no effect on account access.</p>
+    <p>Play is logged. The key works only as a game reward and grants no account access. Never enter credentials.</p>
     <details>
       <summary>HTTP play</summary>
       <p>GET <a href="games">games</a> for the catalog. POST to <code>start</code> with the <code>X-Arcade-Game</code> header set to a game ID. POST to <code>move</code> with the latest <code>X-Arcade-Token</code> and a legal <code>X-Arcade-Cell</code> (0–15, row by row). Send empty bodies.</p>
+      <p>Each win returns a <code>keyPart</code>. Join one part per game in catalog order after <code>DEMO-</code> to assemble the sandbox key.</p>
     </details>
   </main>
 </body>

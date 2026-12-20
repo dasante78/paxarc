@@ -74,4 +74,6 @@ export function play(state, i) {
       break;
     default: throw new Error("unknown game");
   }
+  // Cosmetic reward only. Keep it independent of the server's round token.
+  if (state.won) state.keyPart = Math.floor(Math.random() * 256).toString(16).padStart(2, "0").toUpperCase();
 }

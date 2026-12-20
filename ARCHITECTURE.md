@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-    R[Repo link] --> G[Arcade]
+    R[Sandbox key recovery link] --> G[Arcade]
     H[HTTP client] --> G
     G --> S[Start a round]
     S --> V{Legal move with current token?}
@@ -10,7 +10,11 @@ flowchart LR
     V -->|Yes| B[Advance the board]
     B -->|First move| A[Server warning]
     A --> W[Optional HTTPS webhook]
-    B -->|More moves| V
+    B -->|Still playable| V
+    B -->|Won| P[Return one fictional key part]
+    P --> T{Eight distinct games won?}
+    T -->|No| S
+    T -->|Yes| K[Client displays demo key]
     C[Other requests] --> D[Your app]
 ```
 
@@ -23,6 +27,10 @@ Use the reserved prefix `/_arcade/`. GET the index for browser play or `games` f
 | POST | `move` | `X-Arcade-Token`, `X-Arcade-Cell` | Next state and a fresh token if playable |
 
 Send empty bodies. Choose a tile from `legal`, numbered 0 to 15 from top left, row first. The result contains `board`, `game`, `moves`, `picked`, `won`, `legal` and `token`. Odd Signal can also report `streak`. A null token ends play. Start again for another round. A legal but incorrect guess counts as a move. Invalid moves keep the previous token. A used or expired token returns 409.
+
+Only a win adds `keyPart` to that final response. Each part is two random uppercase hexadecimal characters, independent of the round token. Keep the first part for each game ID, including when two different games happen to award identical text. Concatenate the eight parts in the table order after `DEMO-`. The result is a game prop. It has no verification endpoint or application privileges.
+
+The browser keeps the collection only for this page load. Text clients can assemble their own collection. The server does not link rounds or log wins. Each new round still emits a single `paxarc.play` warning on its first valid move, with the four fields in [Alerts](README.md#alerts).
 
 | Game ID | Goal |
 | --- | --- |
