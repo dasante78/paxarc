@@ -1,0 +1,42 @@
+{
+  "relay": {
+    "name": "Relay",
+    "hint": "Move the runner to the flag. Choose an adjacent open tile.",
+    "board": ["@", ".", "#", ".", "#", ".", ".", ".", ".", "#", "#", ".", ".", ".", ".", "F"]
+  },
+  "blackout": {
+    "name": "Blackout",
+    "hint": "Turn off all the lights. Each tap flips a tile and its neighbors.",
+    "board": ["1", "1", "1", "0", "0", "1", "0", "1", "1", "0", "0", "0", "1", "0", "0", "1"]
+  },
+  "trail": {
+    "name": "Trail",
+    "hint": "Visit every tile once. Step up, down, left or right.",
+    "board": ["@", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", "."]
+  },
+  "slide": {
+    "name": "Slide",
+    "hint": "Slide a tile into the gap. Sort 1 to 15 with the gap last.",
+    "board": ["1", "2", "3", "4", "5", "10", "6", "8", "9", "7", ".", "11", "13", "14", "15", "12"]
+  },
+  "queens": {
+    "name": "Four Queens",
+    "hint": "Place four queens without sharing a row, column or diagonal. Tap a queen to undo.",
+    "board": [".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", ".", "."]
+  },
+  "count": {
+    "name": "Count Up",
+    "hint": "Clear the numbers from 1 to 16 in order.",
+    "board": ["6", "2", "8", "11", "1", "12", "16", "4", "7", "9", "15", "14", "10", "3", "5", "13"]
+  },
+  "ten": {
+    "name": "Make Ten",
+    "hint": "Clear the board in pairs that add up to 10. Tap again to deselect.",
+    "board": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "8", "7", "6", "5", "4", "3", "2"]
+  },
+  "signal": {
+    "name": "Odd Signal",
+    "hint": "Find the odd symbol in six consecutive grids.",
+    "board": ["0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "O", "0", "0", "0", "0", "0"]
+  }
+}

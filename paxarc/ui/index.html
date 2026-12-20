@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Maintenance Arcade</title>
+  <link rel="stylesheet" href="arcade.css">
+  <script type="module" src="arcade.js"></script>
+</head>
+<body class="arcade-page">
+  <main>
+    <h1>Maintenance Arcade</h1>
+    <div id="arcade" data-server>Loading puzzles…</div>
+    <p>Play is logged. Games have no effect on account access.</p>
+    <details>
+      <summary>HTTP play</summary>
+      <p>GET <a href="games">games</a> for the catalog. POST to <code>start</code> with the <code>X-Arcade-Game</code> header set to a game ID. POST to <code>move</code> with the latest <code>X-Arcade-Token</code> and a legal <code>X-Arcade-Cell</code> (0–15, row by row). Send empty bodies.</p>
+    </details>
+  </main>
+</body>
+</html>
