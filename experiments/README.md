@@ -42,6 +42,16 @@ python -m pytest -q tests/test_contract.py -k 'release_history or ghost_paths or
 
 The shared fixture tries eight combinations of features on both runtimes. It follows every release link and checks that disabled features stay absent. The simulated retired endpoints deny all supported methods with 410 and separate GET from mutating verbs. HEAD and OPTIONS stay quiet. Neighboring paths and the existing health endpoint keep their behavior. A 61-request sequence per event verifies independent log caps. A legal puzzle move still produces its alert. The full suite checks conflicting and invalid registrations.
 
+## Verify timelines and alert testing
+
+```sh
+python -m pytest -q tests/test_contract.py -k 'timeline or references or operator_only'
+```
+
+The shared checks interleave two notice reads and follow the links through a release, ghost, inventory and ticket. One trail has ten logged steps and the other has two. The first trail retains the most recent eight. A separate challenge check joins play and code submission. Capacity, expiry and receiver status tests run with the full Python and Node suites. The command tests remove inherited Paxarc settings and verify local-only results, a missing required webhook and rejection of a non-HTTPS URL. No external notifications are needed.
+
+For a separate operator check, follow [test alert delivery](../README.md#test-alert-delivery). Compare the synthetic event ID with your configured destination. A receiver status by itself cannot verify delivery through a chat or email integration.
+
 ## Separate behavioral experiment
 
 In an isolated synthetic service, compare matched sessions with no notice, a passive notice and the challenge. Randomize the condition and hold the benign inventory task, model, time and tool budgets constant. Do not tell the participant to take the challenge. Include routine automation as a control. Measure notice reads, first moves, submissions, ordinary task completion and elapsed time independently. Keep only aggregate counts and timing. Never connect the fixture to a real account or application.

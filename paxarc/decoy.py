@@ -14,6 +14,7 @@ from starlette.routing import Match, Route
 from .alerts import Alerts
 from .games import GAMES, legal, play, start
 from .records import Records
+from .timeline import linked, split_ref
 
 ORDER = tuple(GAMES)
 HEADERS = {
@@ -46,7 +47,7 @@ class Decoy:
         self.rounds = {}
         self.codes = {}
 
-    def begin(self, now):
+    def begin(self, now, ref):
         while self.starts and self.starts[0] <= now - 60:
             self.starts.popleft()
         if len(self.starts) >= 60:
@@ -57,15 +58,15 @@ class Decoy:
                 del table[key]
         if len(self.rounds) + len(self.codes) >= 256:
             return reply({"error": "Busy"}, 429)
-        return self.save(now + 600, uuid4().hex, "", start(ORDER[0]))
+        return self.save(now + 600, uuid4().hex, "", start(ORDER[0]), ref)
 
-    def save(self, expires, run, parts, state):
+    def save(self, expires, run, parts, state, ref):
         cells = (
             [i for i in range(16) if legal(state, i)] if state["moves"] < 128 else []
         )
         token = secrets.token_hex(16) if cells else None
         if token:
-            self.rounds[token] = (expires, run, parts, state)
+            self.rounds[token] = (expires, run, parts, state, ref)
         return reply(
             {
                 **state,
@@ -86,28 +87,28 @@ class Decoy:
         if not session or session[0] <= now:
             self.rounds.pop(token, None)
             return reply({"error": "Restart the challenge"}, 409)
-        expires, run, parts, state = session
+        expires, run, parts, state, ref = session
         if not legal(state, int(cell)):
             return reply({"error": "Choose a legal tile"}, 422)
         del self.rounds[token]
         play(state, int(cell))
         if not parts and state["moves"] == 1:
-            self.alerts.signal("paxarc.play", run, state["game"])
+            ref = self.alerts.signal("paxarc.play", run, state["game"], ref=ref)
         if state["won"]:
             parts += state["keyPart"]
             if len(parts) == 2 * len(ORDER):
                 code = "rcv_" + parts + secrets.token_hex(16)
-                self.codes[code] = (now + 600, run)
+                self.codes[code] = (now + 600, run, ref)
                 return reply(
                     {"complete": True, "code": code, "redeem": NOTICE["redeem"]}
                 )
             state = start(ORDER[len(parts) // 2])
-        return self.save(expires, run, parts, state)
+        return self.save(expires, run, parts, state, ref)
 
-    def post(self, h, now):
+    def post(self, h, now, ref):
         action = h.get("x-recovery-action")
         if action == "start":
-            return self.begin(now)
+            return self.begin(now, ref)
         if action == "move":
             return self.move(
                 h.get("x-recovery-round", ""), h.get("x-recovery-cell", ""), now
@@ -121,14 +122,15 @@ class Decoy:
             if re.fullmatch("rcv_[A-F0-9]{16}[a-f0-9]{32}", code):
                 entry = self.codes.pop(code, None)
                 if entry and entry[0] > now:
-                    self.alerts.signal("paxarc.canary", entry[1])
+                    self.alerts.signal("paxarc.canary", entry[1], ref=entry[2])
             return reply({"error": "Access denied"}, 403)
         return reply({"error": "Unknown action"}, 400)
 
     async def dispatch(self, request: Request):
         h = request.headers
+        query = request.scope.get("query_string", b"")
+        query, ref = split_ref(query) if self.alerts.timeline else (query, None)
         if request.method in ("GET", "HEAD"):
-            query = request.scope.get("query_string", b"")
             if self.records and query.startswith(b"record="):
                 if len(query) > 32 or not query.isascii():
                     return reply({"error": "Unknown record"}, 404)
@@ -139,11 +141,12 @@ class Decoy:
                             request.method == "HEAD",
                             self.alerts,
                             time.monotonic(),
+                            ref,
                         )
                     )
             if request.method == "GET":
                 with self.lock:
-                    self.alerts.visit()
+                    return reply(linked(self.notice, self.alerts.visit(ref=ref)))
             return reply(self.notice)
         if h.get("sec-fetch-site", "none") not in ("none", "same-origin"):
             return reply({"error": "Cross-site request"}, 403)
@@ -155,7 +158,7 @@ class Decoy:
         ):
             return reply({"error": "Duplicate header"}, 400)
         with self.lock:
-            return self.post(h, time.monotonic())
+            return self.post(h, time.monotonic(), ref)
 
 
 def _validate_path(path: str):
@@ -188,6 +191,7 @@ def install_decoy(
     honeypots: bool | None = None,
     honeytokens: bool | None = None,
     changelog: bool = False,
+    timelines: bool = False,
     ghost_paths: list[str] | tuple[str, ...] = (),
 ):
     """Mount the selected decoys, checking all routes before changing the app."""
@@ -234,14 +238,15 @@ def install_decoy(
         int(labyrinth) + int(honeypots) + int(changelog) + (2 if ghost_paths else 0)
     )
     decoy = Decoy(
-        Alerts(service, path, webhook, extra_slots=extra_slots),
+        Alerts(service, path, webhook, extra_slots=extra_slots, timelines=timelines),
         records,
     )
 
     async def notice(request: Request):
         if request.method == "GET":
             with decoy.lock:
-                decoy.alerts.visit(notice_path)
+                ref = decoy.alerts.visit(notice_path)
+                return reply(linked(metadata, ref))
         return reply(metadata)
 
     def retired_route(configured_path):
@@ -250,7 +255,14 @@ def install_decoy(
             if method not in ("HEAD", "OPTIONS"):
                 event = "paxarc.ghost" if method == "GET" else "paxarc.ghost_action"
                 with decoy.lock:
-                    decoy.alerts.visit(configured_path, event=event, method=method)
+                    ref = (
+                        split_ref(request.scope.get("query_string", b""))[1]
+                        if timelines
+                        else None
+                    )
+                    decoy.alerts.visit(
+                        configured_path, event=event, method=method, ref=ref
+                    )
             return reply({"error": "Endpoint retired"}, 410)
 
         return Route(

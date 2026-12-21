@@ -1,15 +1,17 @@
 {
   "name": "@paxarc/basic",
-  "version": "0.6.0-alpha.1",
+  "version": "0.7.0-alpha.1",
   "description": "AI Distraction for JavaScript. Lightweight decoys, fictional changelogs and retired endpoint alerts.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": "./sdk/js/index.js",
+  "bin": {"paxarc-test-alert": "./test-alert.mjs"},
   "files": [
     "sdk/js/*.js",
     "paxarc/ui",
     "SECURITY.md",
     "serve.mjs",
+    "test-alert.mjs",
     "ARCHITECTURE.md"
   ],
   "engines": {

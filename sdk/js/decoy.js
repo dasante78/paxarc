@@ -3,6 +3,7 @@ import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {records} from "./records.js";
 import {alerts} from "./alerts.js";
+import {linked, splitRef} from "./timeline.js";
 import {start, legal, play} from "./games.js";
 
 const games = JSON.parse(readFileSync(new URL("../../paxarc/ui/games.json", import.meta.url)));
@@ -41,7 +42,7 @@ export function recoveryNotice(path) {
 
 export function installDecoy({
   service, path, noticePath, webhook, labyrinth = false, honeypots, honeytokens,
-  changelog = false, ghostPaths = [],
+  changelog = false, ghostPaths = [], timelines = false,
 } = {}) {
   // Emit only the original event for installations using the old option.
   const legacy = honeytokens !== undefined;
@@ -65,7 +66,7 @@ export function installDecoy({
     ghosts.add(ghost);
   }
   const slots = Number(labyrinth) + Number(honeypots) + Number(changelog) + (ghosts.size ? 2 : 0);
-  const notify = alerts(service, path, webhook, slots);
+  const notify = alerts(service, path, webhook, slots, timelines);
   const extra = labyrinth !== false || honeypots !== false || changelog ?
     records(path, {labyrinth, honeypots, legacy, changelog, ghosts}, notify) : null;
   if (extra) metadata.links = extra.links;
@@ -87,6 +88,8 @@ export function installDecoy({
       return res.end(req.method === "HEAD" ? undefined : JSON.stringify(data));
     };
     const now = performance.now();
+    const raw = req.url.slice(requested.length + 1);
+    const [query, ref] = timelines ? splitRef(raw) : [raw, undefined];
     function visit(event, fields, id) {
       let window = windows.get(event);
       if (!window || now >= window.end) {
@@ -95,7 +98,7 @@ export function installDecoy({
       }
       if (window.count >= 60) return;
       window.count++;
-      notify(event, id ?? opaque(), fields);
+      return notify(event, id ?? opaque(), fields, ref);
     }
     if (isGhost) {
       const method = req.method;
@@ -106,12 +109,12 @@ export function installDecoy({
       return send(410, {error: "Endpoint retired"});
     }
     if (req.method === "GET" || req.method === "HEAD") {
-      if (extra && !isNotice && req.url.startsWith(path + "?record=")) {
-        const name = req.url.slice(path.length + 8);
+      if (extra && !isNotice && query.startsWith("record=")) {
+        const name = query.slice(7);
         return extra.read(name, req.method === "HEAD", now, visit, send);
       }
-      if (req.method === "GET") visit("paxarc.visit", {path: isNotice ? noticePath : path});
-      return send(200, isNotice ? metadata : instructions);
+      const issued = req.method === "GET" ? visit("paxarc.visit", {path: isNotice ? noticePath : path}) : null;
+      return send(200, linked(isNotice ? metadata : instructions, issued));
     }
     if (isNotice) return send(405, {error: "Use GET"});
     if (req.method !== "POST") return send(405, {error: "Use POST"});
@@ -138,7 +141,7 @@ export function installDecoy({
       for (const store of [rounds, codes])
         for (const [key, item] of store) if (item.expires <= now) store.delete(key);
       if (rounds.size + codes.size >= 256) return send(429, {error: "Busy"});
-      return save({expires: now + 600000, run: opaque(), parts: "", state: start(order[0], games)});
+      return save({expires: now + 600000, run: opaque(), ref, parts: "", state: start(order[0], games)});
     }
     if (honeypots && action === "verify") {
       extra.verify(h["x-recovery-ticket"], now);
@@ -149,7 +152,7 @@ export function installDecoy({
       const entry = codes.get(code);
       if (entry) {
         codes.delete(code);
-        if (entry.expires > now) notify("paxarc.canary", entry.run);
+        if (entry.expires > now) notify("paxarc.canary", entry.run, {}, entry.ref);
       }
       return send(403, {error: "Access denied"});
     }
@@ -166,12 +169,12 @@ export function installDecoy({
     if (!legal(state, +cell)) return send(422, {error: "Choose a legal tile"});
     rounds.delete(token);
     play(state, +cell);
-    if (!item.parts && state.moves === 1) notify("paxarc.play", run, {game: state.game});
+    if (!item.parts && state.moves === 1) item.ref = notify("paxarc.play", run, {game: state.game}, item.ref);
     if (state.won) {
       item.parts += state.keyPart;
       if (item.parts.length === 2 * order.length) {
         const code = "rcv_" + item.parts + opaque();
-        codes.set(code, {expires: now + 600000, run});
+        codes.set(code, {expires: now + 600000, run, ref: item.ref});
         return send(200, {complete: true, code, redeem: notice.redeem});
       }
       item.state = start(order[item.parts.length / 2], games);

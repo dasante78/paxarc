@@ -168,3 +168,45 @@ def test_ghost_paths_are_checked_before_registration():
     with TestClient(app) as client:
         assert client.post("/live/report").json() == "report"
         assert client.get("/g7").status_code == 410
+
+
+def test_timeline_expiry_and_capacity(monkeypatch):
+    from paxarc.timeline import Timelines
+
+    with pytest.raises(TypeError):
+        install(timelines="false")
+    now = MagicMock()
+    monkeypatch.setattr("paxarc.timeline.time", now)
+    now.monotonic.return_value = 0
+    track = Timelines()
+    ref = track.append({}, None)
+    for _ in range(255):
+        track.append({}, None)
+    assert track.append({}, ref) == ref
+    track.append({}, None)
+    assert track.append({}, ref) != ref
+    assert len(track.trails) == 256
+    recent = track.append({}, None)
+    now.monotonic.return_value = 600
+    assert track.append({}, recent) != recent
+    assert len(track.trails) == 1
+
+
+@pytest.mark.parametrize("status", [200, 204, 302, 503])
+def test_alert_test_checks_delivery(status, monkeypatch, caplog, capsys):
+    from paxarc.__main__ import main
+
+    conn = MagicMock()
+    monkeypatch.setattr("http.client.HTTPSConnection", conn)
+    monkeypatch.setattr("sys.argv", ["paxarc", "test-alert", "--require-webhook"])
+    monkeypatch.setenv("PAXARC_WEBHOOK", "https://example.test/private-url")
+    monkeypatch.setenv("PAXARC_SERVICE", "fixture")
+    monkeypatch.setenv("PAXARC_PATH", ROOT)
+    conn.return_value.getresponse.return_value.__enter__.return_value.status = status
+    assert main() == (0 if status < 300 else 1)
+    method, path, body, _ = conn.return_value.request.call_args.args
+    assert method == "POST" and path == "/private-url"
+    assert json.loads(body) == json.loads(caplog.records[-1].getMessage())
+    assert json.loads(body)["test"] is True and json.loads(body)["service"] == "fixture"
+    assert "private-url" not in (caplog.text + str(capsys.readouterr()))
+    conn.assert_called_once()

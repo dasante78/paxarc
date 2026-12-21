@@ -17,6 +17,8 @@ POST move + latest token + legal cell ──────→ first move log, then
 eight consecutive stage wins ───────────────→ inert code
 POST redeem + issued code ──────────────────→ canary log and HTTP 403
 POST redeem + unknown, used or expired code → HTTP 403
+logged event → optional timeline snapshot → JSON log and optional HTTPS webhook
+operator test command → synthetic log → optional HTTPS receipt and exit status
 ```
 
 Reads of the notice and recovery instructions emit bounded visit events. HEAD is quiet. The metadata object contains a relative-to-origin recovery path. Keep both paths on one origin without proxy prefix rewrites. The challenge and ticket validator accept empty POST requests on the recovery path. Send the action in `X-Recovery-Action`. No token belongs in a URL.
@@ -43,10 +45,23 @@ inventory ─┬─ services  ─┬─ jobs      ──→ export ticket
                          └─ storage   ──→ backup ticket
 ```
 
-Labyrinth reads the seven records from the bundled JSON once at setup. Links only point to enabled records. With Honeypots alone, the two ticket links remain directly available without the inventory. A ticket record includes the same-origin validation path, instructions and a random ticket. Tickets and challenge codes use separate in-memory stores. A ticket never advances a puzzle or grants access. An attempted use links to its ticket read by a random server-side ID. There is no tracking across unrelated reads.
+Labyrinth reads the seven records from the bundled JSON once at setup. Links only point to enabled records. With Honeypots alone, the two ticket links remain directly available without the inventory. A ticket record includes the same-origin validation path, instructions and a random ticket. Tickets and challenge codes use separate in-memory stores. A ticket never advances a puzzle or grants access. An attempted use links to its ticket read by a random server-side ID. Unrelated reads remain independent. Optional timelines group logged steps along the same decoy links.
 
 ## Changelog and retired routes
 
-Enabling `changelog` adds `?record=changelog`. Both SDKs build the response once per installation from the same six bundled entries. Each release has a version, a change description and a list of relative-to-origin paths. Only enabled entries are included. Two recovery entries are always available. Optional entries cover inventory, backup, export and the list of retired routes. No client-supplied URLs or request values go into the document.
+Enabling `changelog` adds `?record=changelog`. Both SDKs build the template once per installation from the same six bundled entries. Each release has a version, a change description and a list of relative-to-origin paths. Only enabled entries are included. Two recovery entries are always available. Optional entries cover inventory, backup, export and the list of retired routes. No client-supplied URLs or request values go into the document.
 
-Ghosts never execute a recovery action, read a request body or issue a ticket. GET alerts with `paxarc.ghost`. POST, PUT, PATCH and DELETE alert with `paxarc.ghost_action`. Both records use the configured path and the method. HEAD and OPTIONS return 410 silently. Other unsupported verbs receive 405 when routed to the handler. These independent events cannot identify a visitor or prove that requests originated from the same agent.
+Ghosts never execute a recovery action, read a request body or issue a ticket. GET alerts with `paxarc.ghost`. POST, PUT, PATCH and DELETE alert with `paxarc.ghost_action`. Both records use the configured path and the method. HEAD and OPTIONS return 410 silently. Other unsupported verbs receive 405 when routed to the handler. These events cannot identify a visitor or prove that requests originated from the same agent.
+
+## Optional attack timelines
+
+With timelines enabled, follow the paths returned by GET. The server appends a temporary `?ref=<32 lowercase hex characters>` or `&ref=...` after a record selector. This is a routing reference with no authority. A request can join only a timeline already held by this handler. It cannot choose the log ID. The SDK leaves credentials, tickets and puzzle tokens out of links. A direct read starts a fresh history. A posted start on a referenced path carries that reference into the first legal move. The handler uses the stored link for ticket validation and code submission, regardless of query strings on those later requests.
+
+```text
+changelog read → linked ghost GET → linked ghost POST
+step 1           steps 1–2          steps 1–3 in the write alert
+```
+
+The bounded history updates only for events that reach local logging. Each update includes the log-only timeline ID, running total and latest eight steps. Rate-limited reads return plain links. No first-party tracking cookie, IP matching, visitor profile, API to query logs or new notification stream. Clients can drop or share links. The history reflects the followed links and successful decoy interactions only.
+
+The test command uses the same JSON logger and HTTPS transport in a separate process. It waits for a response and never consumes a live alert slot. No server control route is installed.

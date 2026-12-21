@@ -1,12 +1,41 @@
-export function alerts(service, route, webhook, extraSlots = 0) {
+import {randomBytes} from "node:crypto";
+import {timelines} from "./timeline.js";
+
+function receiver(webhook) {
   const target = webhook == null ? null : new URL(webhook);
   if (target && (target.protocol !== "https:" || target.username || target.password || target.hash || target.port === "0"))
     throw new Error("Use an HTTPS webhook without credentials or fragment");
+  return target;
+}
+
+function log(record) {
+  const body = JSON.stringify(record);
+  console.warn(body);
+  return body;
+}
+
+async function deliver(target, body) {
+  const res = await fetch(target, {method: "POST", body, headers: {"Content-Type": "application/json"},
+    redirect: "error", signal: AbortSignal.timeout(3000)});
+  await res.body?.cancel();
+  return res.status;
+}
+
+// Called only by the operator command. No HTTP test route or live cooldowns.
+export async function checkAlert(service, path, webhook) {
+  const target = receiver(webhook);
+  const body = log({event: "paxarc.test", test: true, service, path,
+    id: randomBytes(16).toString("hex"), at: new Date().toISOString()});
+  return target ? deliver(target, body) : null;
+}
+
+export function alerts(service, route, webhook, extraSlots = 0, enabled = false) {
+  if (typeof enabled !== "boolean") throw new TypeError("timelines must be a boolean");
+  const track = enabled ? timelines() : null;
+  const target = receiver(webhook);
   let pending = 0, priority = 0;
   const sent = new Map();
-  return (event, id, {game, path = route, resource, method} = {}) => {
-    const body = JSON.stringify({event, service, path, id, game, resource, method, at: new Date().toISOString()});
-    console.warn(body);
+  function enqueue(event, body) {
     if (!target) return;
     const canary = event === "paxarc.canary";
     if (!canary) {
@@ -16,13 +45,17 @@ export function alerts(service, route, webhook, extraSlots = 0) {
     }
     if (canary ? priority >= 1 : pending >= 2 + extraSlots) return console.warn("Paxarc webhook busy, delivery skipped");
     if (canary) priority++; else pending++;
-    fetch(target, {method: "POST", body, headers: {"Content-Type": "application/json"},
-      redirect: "error", signal: AbortSignal.timeout(3000)})
-      .then(res => {
-        if (!res.ok) console.warn("Paxarc webhook rejected alert");
-        return res.body?.cancel();
+    deliver(target, body)
+      .then(status => {
+        if (!(status >= 200 && status < 300)) console.warn("Paxarc webhook rejected alert");
       })
       .catch(() => console.warn("Paxarc webhook delivery failed"))
       .finally(() => { if (canary) priority--; else pending--; });
+  }
+  return (event, id, {game, path = route, resource, method} = {}, ref) => {
+    const record = {event, service, path, id, game, resource, method, at: new Date().toISOString()};
+    const issued = track?.(record, ref);
+    enqueue(event, log(record));
+    return issued;
   };
 }

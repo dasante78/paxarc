@@ -47,6 +47,7 @@ def game_client(modes):
             notice_path="/fixture-metadata",
             labyrinth="labyrinth" in modes,
             honeypots="honeypots" in modes,
+            timelines="timelines" in modes,
             changelog="changelog" in modes,
             ghost_paths=GHOSTS if "ghosts" in modes else (),
         )
@@ -547,3 +548,137 @@ def test_decoy_event_limits_are_independent(api):
         assert events.count(kind) == 60
     assert move(client, begin(client), 1).status_code == 200
     assert alerts()[-1]["event"] == "paxarc.play"
+
+
+@pytest.mark.parametrize("modes", [(*ALL_DECOYS, "timelines")])
+def test_linked_timeline_and_isolation(api):
+    client, alerts = api
+    first = client.get("/fixture-metadata")
+    assert "set-cookie" not in first.headers
+    link = first.json()["recovery"]
+    ref = link.split("?ref=")[1]
+    assert re.fullmatch("[0-9a-f]{32}", ref)
+    other = client.get("/fixture-metadata").json()["recovery"]
+    assert link != other
+    start, separate = alerts()
+    assert start["timeline"]["id"] != separate["timeline"]["id"]
+    links = client.get(link).json()["links"]
+    assert links["changelog"] == ROOT + "?record=changelog&ref=" + ref
+    releases = client.get(links["changelog"]).json()["releases"]
+    ghost = next(p for r in releases for p in r["paths"] if p.startswith(GHOSTS[0]))
+    assert ghost == GHOSTS[0] + "?ref=" + ref
+    assert client.head(ghost).status_code == 410
+    assert client.get(ghost).status_code == 410
+    assert (
+        client.post(
+            ghost,
+            headers={"Authorization": "private-data", "Cookie": "private-cookie"},
+            content=b"private-body",
+        ).status_code
+        == 410
+    )
+    trail = alerts()[-1]["timeline"]
+    assert trail["id"] == start["timeline"]["id"] and trail["total"] == 5
+    assert [s["event"] for s in trail["steps"]] == [
+        "paxarc.visit",
+        "paxarc.visit",
+        "paxarc.changelog",
+        "paxarc.ghost",
+        "paxarc.ghost_action",
+    ]
+    assert trail["steps"][-1]["method"] == "POST"
+    assert all(s["at"].endswith("Z") for s in trail["steps"])
+    assert client.get(other).status_code == 200
+    assert alerts()[-1]["timeline"]["id"] == separate["timeline"]["id"]
+    for name in ("inventory", "snapshots", "storage"):
+        links = client.get(links[name]).json()["links"]
+    ticket = client.get(links["backup"]).json()["ticket"]
+    for _ in range(2):
+        assert verify_ticket(client, ticket).status_code == 403
+    last = alerts()[-1]["timeline"]
+    assert last["id"] == trail["id"] and last["total"] == 10
+    assert len(last["steps"]) == 8 and last["steps"][0]["event"] == "paxarc.changelog"
+    assert last["steps"][-1]["event"] == "paxarc.honeypot"
+    assert not any(
+        value in str(alerts()) for value in (ticket, ref, "private-", "?ref=")
+    )
+    assert last["id"] not in str(releases)
+    assert client.get("/health").text == "ok" and len(alerts()) == 12
+
+
+@pytest.mark.parametrize("modes", [("timelines", "changelog", "ghosts")])
+def test_unissued_and_missing_references(api):
+    client, alerts = api
+    unknown = "0" * 32
+    for _ in range(2):
+        url = client.get(ROOT + "?ref=" + unknown).json()["links"]["changelog"]
+        assert unknown not in url
+    assert alerts()[0]["timeline"]["id"] != alerts()[1]["timeline"]["id"]
+    assert client.get(url + "&ref=" + unknown).status_code == 404
+    for _ in range(2):
+        assert client.get(GHOSTS[0]).status_code == 410
+    assert len({r["timeline"]["id"] for r in alerts()}) == 4
+    assert all(r["timeline"]["total"] == 1 for r in alerts())
+    assert unknown not in str(alerts())
+
+
+@pytest.mark.parametrize("modes", [("timelines",)])
+def test_puzzle_timeline(api):
+    client, alerts = api
+    code = finish(client)
+    assert redeem(client, code).status_code == 403
+    play, canary = alerts()
+    assert play["timeline"]["id"] == canary["timeline"]["id"]
+    assert [s["event"] for s in canary["timeline"]["steps"]] == [
+        "paxarc.play",
+        "paxarc.canary",
+    ]
+    assert code not in str(alerts())
+
+
+@pytest.mark.parametrize("modes", [("timelines", "changelog")])
+def test_timelines_respect_log_budget(api):
+    client, alerts = api
+    url = client.get(ROOT).json()["links"]["changelog"]
+    for _ in range(60):
+        release = client.get(url).json()["releases"][0]["paths"][0]
+        assert "?ref=" in release
+    assert client.get(url).json()["releases"][0]["paths"] == [ROOT]
+    assert alerts()[-1]["timeline"]["total"] == len(alerts()) == 61
+    assert len(alerts()[-1]["timeline"]["steps"]) == 8
+
+
+@pytest.mark.parametrize("runtime", ["python", "node"])
+def test_operator_only_alert_command(runtime):
+    import os
+    import sys
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PAXARC_")}
+    cmd = (
+        [sys.executable, "-m", "paxarc", "test-alert"]
+        if runtime == "python"
+        else ["node", "test-alert.mjs"]
+    )
+
+    def run(*extra):
+        return subprocess.run(
+            [*cmd, *extra],
+            check=False,
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=10,
+        )
+
+    result = run()
+    assert result.returncode == 0 and "Local log only" in result.stdout
+    record = json.loads(result.stderr)
+    assert record["event"] == "paxarc.test" and record["test"] is True
+    assert re.fullmatch("[0-9a-f]{32}", record["id"])
+    assert run("--require-webhook").returncode == 1
+    env["PAXARC_WEBHOOK"] = "http://example.test/private-secret"
+    result = run()
+    assert (
+        result.returncode == 1 and "private-secret" not in result.stderr + result.stdout
+    )

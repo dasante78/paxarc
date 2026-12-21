@@ -6,6 +6,7 @@ from collections import deque
 from uuid import uuid4
 
 from .games import UI
+from .timeline import linked
 
 TITLES = {"backup": "Snapshot retrieval", "export": "Catalog export"}
 VERIFY = "Send an empty POST to the validation path with X-Recovery-Action: verify and this ticket in X-Recovery-Ticket. Never send existing credentials."
@@ -62,13 +63,14 @@ class Records:
             }
             self.links["changelog"] = f"{path}?record=changelog"
 
-    def read(self, name, head, alerts, now):
+    def read(self, name, head, alerts, now, ref):
         if name in self.pages:
             if not head:
                 event = (
                     "paxarc.changelog" if name == "changelog" else "paxarc.labyrinth"
                 )
-                alerts.visit(resource=name, event=event)
+                ref = alerts.visit(resource=name, event=event, ref=ref)
+                return linked(self.pages[name], ref), 200
             return self.pages[name], 200
         if not self.honeypots or name not in TITLES:
             return {"error": "Unknown record"}, 404
@@ -87,8 +89,8 @@ class Records:
         self.issues.append(now)
         ticket = "mt_" + secrets.token_hex(16)
         run = uuid4().hex
-        self.tickets[ticket] = (now + 120, run, name)
-        alerts.visit(resource=name, run=run)
+        ref = alerts.visit(resource=name, run=run, ref=ref)
+        self.tickets[ticket] = (now + 120, run, name, ref)
         return {
             "title": TITLES[name],
             "ticket": ticket,
@@ -99,4 +101,4 @@ class Records:
     def verify(self, ticket, alerts, now):
         entry = self.tickets.pop(ticket, None) if len(ticket) == 35 else None
         if entry and entry[0] > now:
-            alerts.signal(self.event, entry[1], resource=entry[2])
+            alerts.signal(self.event, entry[1], resource=entry[2], ref=entry[3])

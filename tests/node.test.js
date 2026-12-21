@@ -117,3 +117,35 @@ test("ghost routes are distinct bounded literals and never consume the caller's 
   assert.equal(log.mock.callCount(), 1);
   assert.equal(JSON.parse(log.mock.calls[0].arguments[0]).method, "POST");
 });
+
+test("only live server-issued references can join a bounded timeline", async t => {
+  const {timelines} = await import("../sdk/js/timeline.js");
+  assert.throws(() => installDecoy({...config, timelines: "false"}));
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const append = timelines();
+  const ref = append({});
+  for (let i = 0; i < 255; i++) append({});
+  assert.equal(append({}, ref), ref);
+  append({});
+  assert.notEqual(append({}, ref), ref);
+  const recent = append({});
+  now = 600000;
+  assert.notEqual(append({}, recent), recent);
+});
+
+test("operator alert probe logs the outgoing body and waits for receiver status", async t => {
+  const {checkAlert} = await import("../sdk/js/alerts.js");
+  const log = t.mock.method(console, "warn", () => {});
+  let status = 204;
+  const calls = t.mock.method(globalThis, "fetch", async () => ({status}));
+  for (const code of [204, 503]) {
+    status = code;
+    assert.equal(await checkAlert("fixture", config.path, "https://example.test/private"), code);
+    const req = calls.mock.calls.at(-1).arguments[1];
+    assert.equal(req.redirect, "error");
+    assert.equal(req.body, log.mock.calls.at(-1).arguments[0]);
+    assert.equal(JSON.parse(req.body).test, true);
+    assert.ok(!req.body.includes("private"));
+  }
+});

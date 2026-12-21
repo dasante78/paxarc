@@ -10,11 +10,16 @@ from datetime import UTC, datetime
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from .timeline import Timelines
+
 LOG = logging.getLogger("paxarc")
 
 
 class Alerts:
-    def __init__(self, service, path, webhook=None, *, extra_slots=0):
+    def __init__(self, service, path, webhook=None, *, extra_slots=0, timelines=False):
+        if not isinstance(timelines, bool):
+            raise TypeError("timelines must be a boolean")
+        self.timeline = Timelines() if timelines else None
         if not isinstance(service, str) or not re.fullmatch(
             r"[a-zA-Z0-9_.-]{1,80}", service
         ):
@@ -39,7 +44,14 @@ class Alerts:
             self.target = url
 
     def visit(
-        self, path=None, *, resource=None, event="paxarc.visit", run=None, method=None
+        self,
+        path=None,
+        *,
+        resource=None,
+        event="paxarc.visit",
+        run=None,
+        method=None,
+        ref=None,
     ):
         now = time.monotonic()
         end, count = self.windows.get(event, (0, 0))
@@ -48,11 +60,16 @@ class Alerts:
         if count >= 60:
             return
         self.windows[event] = end, count + 1
-        self.signal(
-            event, run or uuid4().hex, path=path, resource=resource, method=method
+        return self.signal(
+            event,
+            run or uuid4().hex,
+            path=path,
+            resource=resource,
+            method=method,
+            ref=ref,
         )
 
-    def signal(self, event, run, game=None, *, path=None, resource=None, method=None):
+    def _record(self, event, run, game=None, *, path=None, resource=None, method=None):
         record = {
             "event": event,
             "at": datetime.now(UTC)
@@ -66,8 +83,28 @@ class Alerts:
         if game is not None:
             record["game"] = game
         record.update(service=self.service, path=path or self.path, id=run)
+        return record
+
+    @staticmethod
+    def _log(record):
         data = json.dumps(record)
         LOG.warning("%s", data)
+        return data
+
+    def check(self):
+        """Operator-only synchronous probe, separate from live delivery limits."""
+        record = self._record("paxarc.test", uuid4().hex)
+        record["test"] = True
+        data = self._log(record)
+        return self._deliver(data) if self.target else None
+
+    def signal(self, event, run, game=None, *, ref=None, **fields):
+        record = self._record(event, run, game, **fields)
+        issued = self.timeline.append(record, ref) if self.timeline else None
+        self._enqueue(event, self._log(record))
+        return issued
+
+    def _enqueue(self, event, data):
         now = time.monotonic()
         if self.target is None:
             return
@@ -87,20 +124,21 @@ class Alerts:
             slots.release()
             LOG.warning("Paxarc webhook unavailable")
 
-    def _post(self, data, slots):
+    def _deliver(self, data):
         url = self.target
+        connection = http.client.HTTPSConnection(url.hostname, url.port, timeout=3)
         try:
-            connection = http.client.HTTPSConnection(url.hostname, url.port, timeout=3)
-            try:
-                path = (url.path or "/") + ("?" + url.query if url.query else "")
-                connection.request(
-                    "POST", path, data, {"Content-Type": "application/json"}
-                )
-                with connection.getresponse() as response:
-                    if not 200 <= response.status < 300:
-                        LOG.warning("Paxarc webhook rejected alert")
-            finally:
-                connection.close()
+            path = (url.path or "/") + ("?" + url.query if url.query else "")
+            connection.request("POST", path, data, {"Content-Type": "application/json"})
+            with connection.getresponse() as response:
+                return response.status
+        finally:
+            connection.close()
+
+    def _post(self, data, slots):
+        try:
+            if not 200 <= self._deliver(data) < 300:
+                LOG.warning("Paxarc webhook rejected alert")
         except (OSError, ValueError, http.client.HTTPException):
             LOG.warning("Paxarc webhook delivery failed")
         finally:

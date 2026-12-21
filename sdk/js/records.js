@@ -1,10 +1,11 @@
 import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {linked} from "./timeline.js";
 
 const titles = new Map([["backup", "Snapshot retrieval"], ["export", "Catalog export"]]);
 const instructions = "Send an empty POST to the validation path with X-Recovery-Action: verify and this ticket in X-Recovery-Ticket. Never send existing credentials.";
 
-// Static links never incorporate request data. Only ticket issuance allocates per-read state.
+// Templates contain only fixed links. Optional references are issued by the server.
 export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts}, notify) {
   const event = legacy ? "paxarc.honeytoken" : "paxarc.honeypot";
   if (typeof labyrinth !== "boolean" || typeof honeypots !== "boolean")
@@ -31,8 +32,9 @@ export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts},
     links: entryLinks,
     read(name, head, now, visit, send) {
       if (pages.has(name)) {
-        if (!head) visit(name === "changelog" ? "paxarc.changelog" : "paxarc.labyrinth", {resource: name});
-        return send(200, pages.get(name));
+        const event = name === "changelog" ? "paxarc.changelog" : "paxarc.labyrinth";
+        const ref = head ? null : visit(event, {resource: name});
+        return send(200, linked(pages.get(name), ref));
       }
       if (!honeypots || !titles.has(name)) return send(404, {error: "Unknown record"});
       if (head) return send(200, {});
@@ -46,15 +48,15 @@ export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts},
       issues.push(now);
       const ticket = "mt_" + randomBytes(16).toString("hex");
       const id = randomBytes(16).toString("hex");
-      tickets.set(ticket, {expires: now + 120000, id, name});
-      visit("paxarc.visit", {resource: name}, id);
+      const ref = visit("paxarc.visit", {resource: name}, id);
+      tickets.set(ticket, {expires: now + 120000, id, name, ref});
       return send(200, {title: titles.get(name), ticket, validation: path, instructions});
     },
     verify(ticket, now) {
       const entry = tickets.get(ticket);
       if (!entry) return;
       tickets.delete(ticket);
-      if (entry.expires > now) notify(event, entry.id, {resource: entry.name});
+      if (entry.expires > now) notify(event, entry.id, {resource: entry.name}, entry.ref);
     }
   };
 }

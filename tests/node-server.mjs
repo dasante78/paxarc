@@ -5,6 +5,7 @@ const {recovery: path} = recoveryNotice("/fixture-only");
 const decoy = installDecoy({
   path, noticePath: "/fixture-metadata", service: "fixture",
   labyrinth: process.argv.includes("labyrinth"),
+  timelines: process.argv.includes("timelines"),
   changelog: process.argv.includes("changelog"),
   ghostPaths: process.argv.includes("ghosts") ? ["/fixture-v1/archive", "/fixture-v1/report"] : [],
   honeypots: process.argv.includes("honeypots"),

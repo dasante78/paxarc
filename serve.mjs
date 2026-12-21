@@ -7,6 +7,7 @@ const optionalFlag = value => value === undefined ? undefined : value === "1";
 const handler = installDecoy({
   service: process.env.PAXARC_SERVICE || "local",
   path: process.env.PAXARC_PATH,
+  timelines: process.env.PAXARC_TIMELINES === "1",
   changelog: process.env.PAXARC_CHANGELOG === "1",
   ghostPaths: process.env.PAXARC_GHOST_PATHS?.split(",").map(value => value.trim()) ?? [],
   labyrinth: process.env.PAXARC_LABYRINTH === "1",
