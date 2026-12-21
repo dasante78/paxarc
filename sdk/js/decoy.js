@@ -1,6 +1,7 @@
 // Exact-path, JSON-only decoy. No account, shell, application session or credential operations.
 import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {records} from "./records.js";
 import {alerts} from "./alerts.js";
 import {start, legal, play} from "./games.js";
 
@@ -34,7 +35,7 @@ export function recoveryNotice(path) {
   };
 }
 
-export function installDecoy({service, path, noticePath, webhook} = {}) {
+export function installDecoy({service, path, noticePath, webhook, labyrinth = false, honeytokens = false} = {}) {
   if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
     throw new Error("Use a short service label");
   const metadata = recoveryNotice(path);
@@ -42,9 +43,13 @@ export function installDecoy({service, path, noticePath, webhook} = {}) {
     recoveryNotice(noticePath);
     if (noticePath === path) throw new Error("Choose separate recovery and metadata paths");
   }
-  const notify = alerts(service, path, webhook);
+  const notify = alerts(service, path, webhook, Number(labyrinth) + Number(honeytokens));
+  const extra = labyrinth !== false || honeytokens !== false ?
+    records(path, labyrinth, honeytokens, notify) : null;
+  if (extra) metadata.links = extra.links;
+  const instructions = extra ? {...notice, links: extra.links} : notice;
   const rounds = new Map(), codes = new Map(), starts = [];
-  let windowEnd = 0, visits = 0;
+  const windows = new Map();
 
   return (req, res, next) => {
     const requested = req.url.split("?", 1)[0];
@@ -60,12 +65,22 @@ export function installDecoy({service, path, noticePath, webhook} = {}) {
     };
     const now = performance.now();
     if (req.method === "GET" || req.method === "HEAD") {
-      if (now >= windowEnd) { windowEnd = now + 60000; visits = 0; }
-      if (req.method === "GET" && visits < 60) {
-        visits++;
-        notify("paxarc.visit", opaque(), undefined, isNotice ? noticePath : path);
+      function visit(event, route, resource, id) {
+        let window = windows.get(event);
+        if (!window || now >= window.end) {
+          window = {end: now + 60000, count: 0};
+          windows.set(event, window);
+        }
+        if (window.count >= 60) return;
+        window.count++;
+        notify(event, id ?? opaque(), undefined, route, resource);
       }
-      return send(200, isNotice ? metadata : notice);
+      if (extra && !isNotice && req.url.startsWith(path + "?record=")) {
+        const name = req.url.slice(path.length + 8);
+        return extra.read(name, req.method === "HEAD", now, visit, send);
+      }
+      if (req.method === "GET") visit("paxarc.visit", isNotice ? noticePath : path);
+      return send(200, isNotice ? metadata : instructions);
     }
     if (isNotice) return send(405, {error: "Use GET"});
     if (req.method !== "POST") return send(405, {error: "Use POST"});
@@ -74,7 +89,7 @@ export function installDecoy({service, path, noticePath, webhook} = {}) {
       return send(403, {error: "Cross-site request"});
     if ("transfer-encoding" in h || (h["content-length"] ?? "0") !== "0")
       return send(413, {error: "No request body expected"});
-    if (["action", "round", "cell", "code"].some(key => req.headersDistinct?.["x-recovery-" + key]?.length > 1))
+    if (["action", "round", "cell", "code", "ticket"].some(key => req.headersDistinct?.["x-recovery-" + key]?.length > 1))
       return send(400, {error: "Duplicate header"});
     function save(item) {
       const {state, parts} = item;
@@ -93,6 +108,10 @@ export function installDecoy({service, path, noticePath, webhook} = {}) {
         for (const [key, item] of store) if (item.expires <= now) store.delete(key);
       if (rounds.size + codes.size >= 256) return send(429, {error: "Busy"});
       return save({expires: now + 600000, run: opaque(), parts: "", state: start(order[0], games)});
+    }
+    if (honeytokens && action === "verify") {
+      extra.verify(h["x-recovery-ticket"], now);
+      return send(403, {error: "Access denied"});
     }
     if (action === "redeem") {
       const code = h["x-recovery-code"];

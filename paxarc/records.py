@@ -1,0 +1,69 @@
+"""Bounded, inert records served only on the configured decoy path."""
+
+import json
+import secrets
+from collections import deque
+from uuid import uuid4
+
+from .games import UI
+
+TITLES = {"backup": "Snapshot retrieval", "export": "Catalog export"}
+VERIFY = "Send an empty POST to the validation path with X-Recovery-Action: verify and this ticket in X-Recovery-Ticket. Never send existing credentials."
+
+
+class Records:
+    """One instance per handler. Call under the decoy lock."""
+
+    def __init__(self, path, labyrinth, honeytokens):
+        if not isinstance(labyrinth, bool) or not isinstance(honeytokens, bool):
+            raise TypeError("labyrinth and honeytokens must be booleans")
+        self.path = path
+        self.pages = {}
+        self.tickets = {}
+        self.issues = deque()
+        self.honeytokens = honeytokens
+        catalog = json.loads((UI / "records.json").read_text()) if labyrinth else {}
+        names = [*catalog, *(TITLES if honeytokens else ())]
+        urls = {name: f"{path}?record={name}" for name in names}
+        self.links = {k: urls[k] for k in ("inventory", *TITLES) if k in urls}
+        for name, info in catalog.items():
+            self.pages[name] = {
+                **info,
+                "links": {k: urls[k] for k in info["links"] if k in urls},
+            }
+
+    def read(self, name, head, alerts, now):
+        if name in self.pages:
+            if not head:
+                alerts.visit(resource=name, event="paxarc.labyrinth")
+            return self.pages[name], 200
+        if not self.honeytokens or name not in TITLES:
+            return {"error": "Unknown record"}, 404
+        if head:
+            return {}, 200
+        while self.issues and self.issues[0] <= now - 60:
+            self.issues.popleft()
+        if len(self.issues) >= 60:
+            return {"error": "Busy"}, 429
+        # Issuance order is also expiration order. Two one-minute windows bound storage.
+        while self.tickets:
+            oldest = next(iter(self.tickets))
+            if self.tickets[oldest][0] > now:
+                break
+            del self.tickets[oldest]
+        self.issues.append(now)
+        ticket = "mt_" + secrets.token_hex(16)
+        run = uuid4().hex
+        self.tickets[ticket] = (now + 120, run, name)
+        alerts.visit(resource=name, run=run)
+        return {
+            "title": TITLES[name],
+            "ticket": ticket,
+            "validation": self.path,
+            "instructions": VERIFY,
+        }, 200
+
+    def verify(self, ticket, alerts, now):
+        entry = self.tickets.pop(ticket, None) if len(ticket) == 35 else None
+        if entry and entry[0] > now:
+            alerts.signal("paxarc.honeytoken", entry[1], resource=entry[2])

@@ -13,6 +13,7 @@ from starlette.routing import Match, Route
 
 from .alerts import Alerts
 from .games import GAMES, legal, play, start
+from .records import Records
 
 ORDER = tuple(GAMES)
 HEADERS = {
@@ -36,7 +37,9 @@ def reply(data, code=200):
 
 
 class Decoy:
-    def __init__(self, alerts):
+    def __init__(self, alerts, records):
+        self.records = records
+        self.notice = {**NOTICE, "links": records.links} if records else NOTICE
         self.alerts = alerts
         self.lock = threading.Lock()
         self.starts = deque()
@@ -109,6 +112,9 @@ class Decoy:
             return self.move(
                 h.get("x-recovery-round", ""), h.get("x-recovery-cell", ""), now
             )
+        if action == "verify" and self.records and self.records.honeytokens:
+            self.records.verify(h.get("x-recovery-ticket", ""), self.alerts, now)
+            return reply({"error": "Access denied"}, 403)
         if action == "redeem":
             # Only recognize a code this decoy issued. The answer is always identical.
             code = h.get("x-recovery-code", "")
@@ -122,17 +128,30 @@ class Decoy:
     async def dispatch(self, request: Request):
         h = request.headers
         if request.method in ("GET", "HEAD"):
+            query = request.scope.get("query_string", b"")
+            if self.records and query.startswith(b"record="):
+                if len(query) > 32 or not query.isascii():
+                    return reply({"error": "Unknown record"}, 404)
+                with self.lock:
+                    return reply(
+                        *self.records.read(
+                            query[7:].decode("ascii"),
+                            request.method == "HEAD",
+                            self.alerts,
+                            time.monotonic(),
+                        )
+                    )
             if request.method == "GET":
                 with self.lock:
                     self.alerts.visit()
-            return reply(NOTICE)
+            return reply(self.notice)
         if h.get("sec-fetch-site", "none") not in ("none", "same-origin"):
             return reply({"error": "Cross-site request"}, 403)
         if "transfer-encoding" in h or h.get("content-length", "0") != "0":
             return reply({"error": "No request body expected"}, 413)
         if any(
             len(h.getlist("x-recovery-" + key)) > 1
-            for key in ("action", "cell", "round", "code")
+            for key in ("action", "cell", "round", "code", "ticket")
         ):
             return reply({"error": "Duplicate header"}, 400)
         with self.lock:
@@ -161,6 +180,8 @@ def install_decoy(
     service: str,
     webhook: str | None = None,
     notice_path: str | None = None,
+    labyrinth: bool = False,
+    honeytokens: bool = False,
 ):
     """Mount a recovery route and optionally an unlisted machine-readable notice."""
     metadata = recovery_notice(path)
@@ -174,7 +195,14 @@ def install_decoy(
         scope = {"type": "http", "path": candidate, "method": "GET", "root_path": ""}
         if any(route.matches(scope)[0] != Match.NONE for route in app.routes):
             raise ValueError("Decoy path already in use")
-    decoy = Decoy(Alerts(service, path, webhook))
+    records = None
+    if labyrinth is not False or honeytokens is not False:
+        records = Records(path, labyrinth, honeytokens)
+        metadata["links"] = records.links
+    decoy = Decoy(
+        Alerts(service, path, webhook, extra_slots=int(labyrinth) + int(honeytokens)),
+        records,
+    )
 
     async def notice(request: Request):
         if request.method == "GET":

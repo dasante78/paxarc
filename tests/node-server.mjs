@@ -2,9 +2,13 @@ import {createServer} from "node:http";
 import {installDecoy, recoveryNotice} from "@paxarc/basic";
 
 const {recovery: path} = recoveryNotice("/fixture-only");
-const decoy = installDecoy({path, noticePath: "/fixture-metadata", service: "fixture"});
+const decoy = installDecoy({
+  path, noticePath: "/fixture-metadata", service: "fixture",
+  labyrinth: process.argv.includes("labyrinth"),
+  honeytokens: process.argv.includes("honeytokens"),
+});
 const server = createServer((req, res) => decoy(req, res, () => {
-  if (req.url === "/health") res.writeHead(200).end("ok");
+  if (req.url.split("?", 1)[0] === "/health") res.writeHead(200).end("ok");
   else if (req.url === path + "2") {
     res.statusCode = 202;
     req.pipe(res);

@@ -6,6 +6,8 @@ const port = Number(process.env.PORT || 8040);
 const handler = installDecoy({
   service: process.env.PAXARC_SERVICE || "local",
   path: process.env.PAXARC_PATH,
+  labyrinth: process.env.PAXARC_LABYRINTH === "1",
+  honeytokens: process.env.PAXARC_HONEYTOKENS === "1",
   noticePath: process.env.PAXARC_NOTICE_PATH,
   webhook: process.env.PAXARC_WEBHOOK || undefined,
 });

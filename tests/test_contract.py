@@ -22,7 +22,12 @@ SOLUTIONS = {
 }
 
 
-def game_client():
+@pytest.fixture
+def modes():
+    return ()
+
+
+def game_client(modes):
     app = FastAPI()
 
     @app.get("/health")
@@ -35,7 +40,12 @@ def game_client():
 
     assert (
         install_decoy(
-            app, path=ROOT, service="fixture", notice_path="/fixture-metadata"
+            app,
+            path=ROOT,
+            service="fixture",
+            notice_path="/fixture-metadata",
+            labyrinth="labyrinth" in modes,
+            honeytokens="honeytokens" in modes,
         )
         is app
     )
@@ -44,9 +54,9 @@ def game_client():
 
 
 @pytest.fixture(params=["fastapi", "node"])
-def api(request, caplog, tmp_path):
+def api(request, caplog, tmp_path, modes):
     if request.param == "fastapi":
-        with game_client() as client:
+        with game_client(modes) as client:
             yield (
                 client,
                 lambda: [
@@ -59,7 +69,7 @@ def api(request, caplog, tmp_path):
     log = tmp_path / "server.log"
     with log.open("wb") as output:
         server = subprocess.Popen(
-            ["node", str(Path(__file__).with_name("node-server.mjs"))],
+            ["node", str(Path(__file__).with_name("node-server.mjs")), *modes],
             stdout=subprocess.PIPE,
             stderr=output,
             text=True,
@@ -259,3 +269,169 @@ def test_bounded_round(api):
     for _ in range(65):
         assert client.get(ROOT).status_code == 200
     assert len(alerts()) == 61
+
+
+BOTH = ("labyrinth", "honeytokens")
+
+
+def verify_ticket(client, ticket, **extra):
+    return post(client, "verify", **{"X-Recovery-Ticket": ticket, **extra})
+
+
+@pytest.mark.parametrize("modes", [(), ("labyrinth",), ("honeytokens",), BOTH])
+def test_options(api, modes):
+    client, alerts = api
+    metadata = client.get("/fixture-metadata").json()
+    info = client.get(ROOT).json()
+    expected = set()
+    if "labyrinth" in modes:
+        expected.add("inventory")
+    if "honeytokens" in modes:
+        expected.update(["backup", "export"])
+    assert set(info.get("links", {})) == expected
+    assert info.get("links") == metadata.get("links")
+    if not modes:
+        assert "links" not in metadata and "links" not in info
+    for name in ("backup", "export", "inventory"):
+        result = client.get(ROOT + "?record=" + name)
+        if name not in expected:
+            assert "ticket" not in result.json() and "data" not in result.json()
+            if modes:
+                assert result.status_code == 404
+        else:
+            assert result.status_code == 200
+    if "honeytokens" not in modes:
+        assert verify_ticket(client, "unused").status_code == 400
+    assert not any(e["event"] == "paxarc.honeytoken" for e in alerts())
+    before = len(alerts())
+    assert client.get("/health?record=inventory").text == "ok"
+    assert len(alerts()) == before
+    assert client.get("/health").text == "ok"
+    assert move(client, begin(client), 1).status_code == 200
+
+
+@pytest.mark.parametrize("modes", [("labyrinth",), BOTH])
+def test_labyrinth(api, modes):
+    client, alerts = api
+    first = client.get("/fixture-metadata").json()["links"]["inventory"]
+    visited = set()
+    leaves = set()
+
+    def walk(name, location, depth=1):
+        assert depth <= 3 and name not in visited
+        assert location == ROOT + "?record=" + name
+        visited.add(name)
+        assert not client.head(location).content
+        response = client.get(location)
+        assert response.status_code == 200
+        assert "no-store" in response.headers["cache-control"]
+        assert "noindex" in response.headers["x-robots-tag"]
+        assert len(response.content) < 512
+        page = response.json()
+        assert set(page) == {"title", "data", "links"}
+        for child, link in page["links"].items():
+            if child in ("backup", "export"):
+                assert link == ROOT + "?record=" + child
+                leaves.add(child)
+            else:
+                walk(child, link, depth + 1)
+
+    walk("inventory", first)
+    assert len(visited) == 7
+    assert leaves == ({"backup", "export"} if "honeytokens" in modes else set())
+    events = alerts()[1:]
+    assert len(events) == 7 and {e["resource"] for e in events} == visited
+    assert all(e["event"] == "paxarc.labyrinth" and e["path"] == ROOT for e in events)
+    for bad in ["missing", "__proto__", "constructor", "jobs&record=export", "x" * 80]:
+        assert client.get(ROOT + "?record=" + bad).status_code == 404
+    assert len(alerts()) == 8
+    for _ in range(55):
+        assert client.get(first).status_code == 200
+    assert len(alerts()) == 61
+
+
+@pytest.mark.parametrize("modes", [("honeytokens",), BOTH])
+def test_honeytokens(api):
+    client, alerts = api
+    links = client.get(ROOT).json()["links"]
+    for i, name in enumerate(("backup", "export")):
+        response = client.get(
+            links[name],
+            headers={"Cookie": "private-cookie", "Authorization": "sensitive"},
+        )
+        assert "no-store" in response.headers["cache-control"]
+        item = response.json()
+        assert (
+            item["validation"] == ROOT and "X-Recovery-Ticket" in item["instructions"]
+        )
+        ticket = item["ticket"]
+        assert re.fullmatch("mt_[0-9a-f]{32}", ticket)
+        visit = alerts()[-1]
+        assert visit["event"] == "paxarc.visit" and visit["resource"] == name
+        assert (
+            verify_ticket(
+                client, ticket, **{"Sec-Fetch-Site": "cross-site"}
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                ROOT,
+                headers={"X-Recovery-Action": "verify", "X-Recovery-Ticket": ticket},
+                content=b"test",
+            ).status_code
+            == 413
+        )
+        assert (
+            client.post(
+                ROOT,
+                headers=[
+                    ("X-Recovery-Action", "verify"),
+                    ("X-Recovery-Ticket", ticket),
+                    ("X-Recovery-Ticket", ticket),
+                ],
+            ).status_code
+            == 400
+        )
+        assert redeem(client, ticket).status_code == 403
+        wrong = verify_ticket(client, "mt_" + "0" * 32)
+        assert len(alerts()) == 2 + 2 * i
+        result = verify_ticket(client, ticket)
+        replay = verify_ticket(client, ticket)
+        assert result.status_code == wrong.status_code == replay.status_code == 403
+        assert (
+            result.json() == wrong.json() == replay.json() == {"error": "Access denied"}
+        )
+        assert len(alerts()) == 3 + 2 * i
+        event = alerts()[-1]
+        assert event["event"] == "paxarc.honeytoken" and event["resource"] == name
+        assert visit["id"] == event["id"]
+        assert set(event) == {"event", "at", "service", "id", "resource", "path"}
+        assert not any(
+            v in str(alerts())
+            for v in ("sensitive", "private-cookie", ticket, "?record=")
+        )
+    assert alerts()[2]["id"] != alerts()[4]["id"]
+
+
+@pytest.mark.parametrize("modes", [BOTH])
+def test_ticket_budget_is_separate(api):
+    client, alerts = api
+    target = ROOT + "?record=backup"
+    for _ in range(65):
+        assert client.head(target).status_code == 200
+    assert not alerts()
+    tickets = {client.get(target).json()["ticket"] for _ in range(60)}
+    assert len(tickets) == 60
+    assert client.get(ROOT + "?record=export").status_code == 429
+    assert client.get(ROOT + "?record=inventory").status_code == 200
+    assert verify_ticket(client, tickets.pop()).status_code == 403
+    code = finish(client)
+    assert verify_ticket(client, code).status_code == 403
+    assert redeem(client, code).status_code == 403
+    assert [e["event"] for e in alerts()[60:]] == [
+        "paxarc.labyrinth",
+        "paxarc.honeytoken",
+        "paxarc.play",
+        "paxarc.canary",
+    ]

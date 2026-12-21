@@ -1,11 +1,11 @@
-export function alerts(service, route, webhook) {
+export function alerts(service, route, webhook, extraSlots = 0) {
   const target = webhook == null ? null : new URL(webhook);
   if (target && (target.protocol !== "https:" || target.username || target.password || target.hash || target.port === "0"))
     throw new Error("Use an HTTPS webhook without credentials or fragment");
   let pending = 0, priority = 0;
   const sent = new Map();
-  return (event, id, game, path = route) => {
-    const body = JSON.stringify({event, service, path, id, game, at: new Date().toISOString()});
+  return (event, id, game, path = route, resource) => {
+    const body = JSON.stringify({event, service, path, id, game, resource, at: new Date().toISOString()});
     console.warn(body);
     if (!target) return;
     const canary = event === "paxarc.canary";
@@ -14,7 +14,7 @@ export function alerts(service, route, webhook) {
       if (now < sent.get(event)) return;
       sent.set(event, now + 60000);
     }
-    if (canary ? priority >= 1 : pending >= 2) return console.warn("Paxarc webhook busy, delivery skipped");
+    if (canary ? priority >= 1 : pending >= 2 + extraSlots) return console.warn("Paxarc webhook busy, delivery skipped");
     if (canary) priority++; else pending++;
     fetch(target, {method: "POST", body, headers: {"Content-Type": "application/json"},
       redirect: "error", signal: AbortSignal.timeout(3000)})

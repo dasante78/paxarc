@@ -1,7 +1,7 @@
 {
   "name": "@paxarc/basic",
-  "version": "0.4.0-alpha.1",
-  "description": "AI Distraction for JavaScript. A server-side decoy with private discovery and canary alerts.",
+  "version": "0.5.0-alpha.1",
+  "description": "AI Distraction for JavaScript. Server-side puzzles, a lightweight labyrinth and honeytokens.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": "./sdk/js/index.js",

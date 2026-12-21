@@ -54,3 +54,31 @@ test("coalesces early alerts and keeps a separate slot for attempted use", async
   assert.match(messages, /delivery failed/);
   assert.doesNotMatch(messages, /private/);
 });
+
+test("ticket lifetime, limits and notice settings are independent", t => {
+  for (const option of [null, 1, "false"]) {
+    assert.throws(() => installDecoy({...config, labyrinth: option}));
+    assert.throws(() => installDecoy({...config, honeytokens: option}));
+  }
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const log = t.mock.method(console, "warn", () => {});
+  const handler = installDecoy({...config, honeytokens: true});
+  function issue() {
+    let result;
+    handler({method: "GET", url: config.path + "?record=export"}, {
+      writeHead(status) { assert.equal(status, 200); },
+      end(body) { result = JSON.parse(body); }
+    });
+    return result.ticket;
+  }
+  const old = issue();
+  now = 120000;
+  assert.equal(post(handler, "verify", {"x-recovery-ticket": old}).status, 403);
+  assert.equal(log.mock.callCount(), 1);
+  const fresh = issue();
+  for (let i = 0; i < 2; i++)
+    assert.equal(post(handler, "verify", {"x-recovery-ticket": fresh}).status, 403);
+  assert.equal(log.mock.callCount(), 3);
+  assert.equal(JSON.parse(log.mock.calls[2].arguments[0]).event, "paxarc.honeytoken");
+});

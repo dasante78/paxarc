@@ -14,7 +14,7 @@ LOG = logging.getLogger("paxarc")
 
 
 class Alerts:
-    def __init__(self, service, path, webhook=None):
+    def __init__(self, service, path, webhook=None, *, extra_slots=0):
         if not isinstance(service, str) or not re.fullmatch(
             r"[a-zA-Z0-9_.-]{1,80}", service
         ):
@@ -22,10 +22,9 @@ class Alerts:
         self.service = service
         self.path = path
         self.sent = {}
-        self.window = 0
-        self.visits = 0
+        self.windows = {}
         self.target = None
-        self.slots = threading.BoundedSemaphore(2)
+        self.slots = threading.BoundedSemaphore(2 + extra_slots)
         self.priority = threading.BoundedSemaphore(1)
         if webhook is not None:
             url = urlsplit(webhook)
@@ -39,23 +38,25 @@ class Alerts:
                 raise ValueError("Use an HTTPS webhook without credentials or fragment")
             self.target = url
 
-    def visit(self, path=None):
+    def visit(self, path=None, *, resource=None, event="paxarc.visit", run=None):
         now = time.monotonic()
-        if now >= self.window:
-            self.window = now + 60
-            self.visits = 0
-        if self.visits >= 60:
+        end, count = self.windows.get(event, (0, 0))
+        if now >= end:
+            end, count = now + 60, 0
+        if count >= 60:
             return
-        self.visits += 1
-        self.signal("paxarc.visit", uuid4().hex, path=path)
+        self.windows[event] = end, count + 1
+        self.signal(event, run or uuid4().hex, path=path, resource=resource)
 
-    def signal(self, event, run, game=None, *, path=None):
+    def signal(self, event, run, game=None, *, path=None, resource=None):
         record = {
             "event": event,
             "at": datetime.now(UTC)
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z"),
         }
+        if resource is not None:
+            record["resource"] = resource
         if game is not None:
             record["game"] = game
         record.update(service=self.service, path=path or self.path, id=run)

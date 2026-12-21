@@ -93,3 +93,28 @@ def test_webhook(monkeypatch, caplog):
     assert conn.call_count == 2
     assert "rejected" in caplog.text and "busy" in caplog.text
     assert "private" not in caplog.text
+
+
+def test_ticket_expiration_and_race(monkeypatch, caplog):
+    now = MagicMock()
+    monkeypatch.setattr("paxarc.decoy.time", now)
+    now.monotonic.return_value = 0
+    url = ROOT + "?record=backup"
+    for value in ("false", None, 1):
+        with pytest.raises(TypeError):
+            install(labyrinth=value)
+    with TestClient(install(honeytokens=True)) as client:
+        ticket = client.get(url).json()["ticket"]
+        now.monotonic.return_value = 120
+        headers = {"X-Recovery-Action": "verify", "X-Recovery-Ticket": ticket}
+        assert client.post(ROOT, headers=headers).status_code == 403
+        assert "paxarc.honeytoken" not in caplog.text
+        headers["X-Recovery-Ticket"] = client.get(url).json()["ticket"]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            codes = list(
+                pool.map(
+                    lambda _: client.post(ROOT, headers=headers).status_code, range(4)
+                )
+            )
+        assert codes == [403] * 4
+        assert caplog.text.count("paxarc.honeytoken") == 1

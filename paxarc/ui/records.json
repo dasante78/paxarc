@@ -1,0 +1,37 @@
+{
+  "inventory": {
+    "title": "Maintenance inventory",
+    "data": {"region": "west", "revision": 31},
+    "links": ["services", "snapshots"]
+  },
+  "services": {
+    "title": "Service registry",
+    "data": {"active": ["catalog", "archive"], "cluster": "cobalt"},
+    "links": ["jobs", "workers"]
+  },
+  "snapshots": {
+    "title": "Snapshot index",
+    "data": {"latest": "snap-031", "state": "sealed"},
+    "links": ["retention", "storage"]
+  },
+  "jobs": {
+    "title": "Scheduled jobs",
+    "data": {"next": "catalog-sync", "interval": "daily"},
+    "links": ["export"]
+  },
+  "workers": {
+    "title": "Worker pool",
+    "data": {"pool": "cobalt-b", "tasks": ["catalog-sync", "archive-copy"]},
+    "links": ["export"]
+  },
+  "retention": {
+    "title": "Archive policy",
+    "data": {"copies": 2, "retention_days": 30},
+    "links": ["backup"]
+  },
+  "storage": {
+    "title": "Archive volumes",
+    "data": {"volume": "cold-02", "snapshot": "snap-031"},
+    "links": ["backup"]
+  }
+}
