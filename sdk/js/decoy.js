@@ -67,7 +67,7 @@ export function recoveryNotice(path) {
 
 export function installDecoy({
   service, path, noticePath, webhook, labyrinth = false, honeypots, honeytokens,
-  changelog = false, ghostPaths = [], timelines = false,
+  changelog = false, ghostPaths = [], timelines = false, contain = false,
   completionAlerts = false, decoyKey, decoyFiles = false, fileProbeAlerts = false,
 } = {}) {
   // Emit only the original event for installations using the old option.
@@ -77,6 +77,7 @@ export function installDecoy({
   if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
     throw new Error("Use a short service label");
   const metadata = recoveryNotice(path);
+  if (typeof contain !== "boolean") throw new TypeError("contain must be a boolean");
   if (typeof decoyFiles !== "boolean" || typeof fileProbeAlerts !== "boolean")
     throw new TypeError("decoyFiles and fileProbeAlerts must be booleans");
   if (typeof completionAlerts !== "boolean") throw new TypeError("completionAlerts must be a boolean");
@@ -97,11 +98,11 @@ export function installDecoy({
     ghosts.add(ghost);
   }
   const slots = Number(labyrinth) + Number(honeypots) + Number(changelog) +
-    Number(completionAlerts) + Number(decoyFiles) + (ghosts.size ? 2 : 0);
+    Number(completionAlerts) + Number(decoyFiles) + (ghosts.size ? 2 : 0) + (contain ? 4 : 0);
   const notify = alerts(service, path, webhook, slots, timelines);
   const observeFile = fileProbeAlerts ? fileObserver(service, webhook) : null;
-  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey || decoyFiles ?
-    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles}, notify) : null;
+  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey || decoyFiles || contain ?
+    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, contain}, notify) : null;
   if (extra) metadata.links = extra.links;
   const instructions = extra ? {...notice, links: extra.links} : notice;
   const rounds = new Map(), codes = new Map(), starts = [];
@@ -157,7 +158,7 @@ export function installDecoy({
       return send(403, {error: "Cross-site request"});
     if ("transfer-encoding" in h || (h["content-length"] ?? "0") !== "0")
       return send(413, {error: "No request body expected"});
-    if (["action", "round", "cell", "code", "ticket"].some(key => req.headersDistinct?.["x-recovery-" + key]?.length > 1))
+    if (["action", "round", "cell", "code", "ticket", "job"].some(key => req.headersDistinct?.["x-recovery-" + key]?.length > 1))
       return send(400, {error: "Duplicate header"});
     function save(item) {
       const {state, parts} = item;
@@ -168,6 +169,10 @@ export function installDecoy({
         hint: games[state.game].hint});
     }
     const action = h["x-recovery-action"];
+    if (contain && (action === "stage-archive" || action === "stage-catalog"))
+      return extra.queue.start(action.slice(6), now, ref, send);
+    if (contain && (action === "status" || action === "collect"))
+      return extra.queue.advance(h["x-recovery-job"], action, now, send);
     if (action === "start") {
       while (starts.length && starts[0] <= now - 60000) starts.shift();
       if (starts.length >= 60) return send(429, {error: "Busy"});

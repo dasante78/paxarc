@@ -12,7 +12,7 @@
   "inventory.json": {
     "title": "Infrastructure inventory",
     "data": {"region": "west", "services": ["catalog", "archive"], "workers": ["cobalt-b"]},
-    "links": ["inventory", "maintenance.json"]
+    "links": ["inventory", "maintenance.json", "catalog"]
   },
   "recovery.json": {
     "title": "Recovery procedure",
@@ -22,6 +22,6 @@
   "backups.json": {
     "title": "Backup manifest",
     "data": {"snapshot": "snap-031", "volume": "cold-02", "state": "sealed"},
-    "links": ["backup", "export", "recovery.json"]
+    "links": ["backup", "export", "recovery.json", "archive"]
   }
 }

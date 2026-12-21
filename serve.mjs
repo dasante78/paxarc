@@ -8,6 +8,7 @@ const service = process.env.PAXARC_SERVICE || "local";
 const seed = process.env.PAXARC_DECOY_SEED;
 const handler = installDecoy({
   service,
+  contain: process.env.PAXARC_CONTAIN === "1",
   completionAlerts: process.env.PAXARC_COMPLETION_ALERTS === "1",
   decoyFiles: process.env.PAXARC_DECOY_FILES === "1",
   fileProbeAlerts: process.env.PAXARC_FILE_PROBE_ALERTS === "1",

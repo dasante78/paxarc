@@ -300,3 +300,17 @@ def test_alert_test_checks_delivery(status, monkeypatch, caplog, capsys):
     assert json.loads(body)["test"] is True and json.loads(body)["service"] == "fixture"
     assert "private-url" not in (caplog.text + str(capsys.readouterr()))
     conn.assert_called_once()
+
+
+def test_job_expiry(monkeypatch):
+    with pytest.raises(TypeError):
+        install(contain="false")
+    clock = MagicMock()
+    monkeypatch.setattr("paxarc.decoy.time", clock)
+    clock.monotonic.return_value = 0
+    with TestClient(install(contain=True)) as client:
+        h = {"X-Recovery-Job": post(client, "stage-archive").json()["job"]}
+        clock.monotonic.return_value = 119
+        assert post(client, "status", **h).status_code == 202
+        clock.monotonic.return_value = 120
+        assert post(client, "status", **h).status_code == 404

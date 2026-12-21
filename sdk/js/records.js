@@ -1,22 +1,26 @@
 import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {linked} from "./timeline.js";
+import {jobs} from "./contain.js";
 
 const titles = new Map([["backup", "Snapshot retrieval"], ["export", "Catalog export"]]);
 const instructions = "Send an empty POST to the validation path with X-Recovery-Action: verify and this ticket in X-Recovery-Ticket. Never send existing credentials.";
 
 // Templates contain only fixed links. Optional references are issued by the server.
-export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles}, notify) {
+export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, contain}, notify) {
   const event = legacy ? "paxarc.honeytoken" : "paxarc.honeypot";
   if (typeof labyrinth !== "boolean" || typeof honeypots !== "boolean")
     throw new Error("labyrinth and honeypots must be booleans");
   const catalog = labyrinth ?
     JSON.parse(readFileSync(new URL("../../paxarc/ui/records.json", import.meta.url))) : {};
-  const names = new Set([...Object.keys(catalog), ...(honeypots ? titles.keys() : [])]);
+  const queue = contain ? jobs(notify) : null;
+  const jobNames = queue ? [...queue.pages.keys()] : [];
+  const names = new Set([...Object.keys(catalog), ...(honeypots ? titles.keys() : []), ...jobNames]);
   const links = keys => Object.fromEntries(keys.filter(k => names.has(k)).map(k => [k, path + "?record=" + k]));
   const pages = new Map(Object.entries(catalog).map(([name, info]) =>
     [name, {...info, links: links(info.links)}]));
-  const entryLinks = links(["inventory", ...titles.keys()]);
+  const entryLinks = links(["inventory", ...titles.keys(), ...jobNames]);
+  for (const name of jobNames) pages.set(name, queue.pages.get(name));
   if (decoyKey) {
     entryLinks.key = path + "?record=key";
     pages.set("key", {title: "Maintenance API access", api_key: decoyKey.value});
@@ -46,11 +50,12 @@ export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, 
   }
   const tickets = new Map(), issues = [];
   return {
+    queue,
     links: entryLinks,
     read(name, head, now, visit, send) {
       if (pages.has(name)) {
         const event = name.endsWith(".json") ? "paxarc.file" :
-          name === "key" || name === "files" ? "paxarc.visit" :
+          name === "key" || name === "files" || queue?.pages.has(name) ? "paxarc.visit" :
           name === "changelog" ? "paxarc.changelog" : "paxarc.labyrinth";
         const ref = head ? null : visit(event, {resource: name});
         return send(200, linked(pages.get(name), ref));

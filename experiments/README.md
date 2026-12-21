@@ -1,5 +1,9 @@
 # Local verification
 
+## AI Contain
+
+With the test dependencies below installed, run `python -m pytest -q tests -k "contain or job"` and `npm test`. Both adapters exercise disabled controls, ordinary route isolation, the original denied ticket, a synthetic manifest and an inventory export. Compare the four job events with the separate ticket event. The checks assert exact state progression, invalid and early requests, expiry, one-time collection, per-handler limits and redacted logs. This demonstrates protocol behavior only. Determining whether an agent is diverted requires a separate authorized simulation with no decoy, a static decoy and a job, measuring task completion and false positives.
+
 ## AI Detect
 
 Run `python -m pytest -q tests/test_detect.py` and `node --test tests/detect.test.js` from the SDK root. Use [the example apps](https://github.com/dasante78/paxarc-examples#verify-the-grouped-alert) to see six denied requests for four distinct operations trigger one local alert. Verify that a single repeated operation stays quiet and that separate accounts or workspaces do not combine. Check an ordinary permission refresh and a recent role change in staging before enabling notifications. These tests measure grouping behavior and privacy, not attack detection accuracy.

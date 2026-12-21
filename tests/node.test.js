@@ -211,3 +211,27 @@ test("operator alert probe logs the outgoing body and waits for receiver status"
     assert.ok(!req.body.includes("private"));
   }
 });
+
+test("contain expiry and redacted job delivery", t => {
+  assert.throws(() => installDecoy({...config, contain: "false"}));
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(console, "warn", () => {});
+  const sent = t.mock.method(globalThis, "fetch", async () => ({status: 204}));
+  const handler = installDecoy({...config, contain: true, webhook: "https://example.test/receiver"});
+  function post(action, job) {
+    let status;
+    const headers = {"x-recovery-action":action, "x-recovery-job":job};
+    return handler({url:config.path, method:"POST", headers}, {
+      writeHead(s) { status = s; }, end(body) { return {status, ...JSON.parse(body)}; }
+    });
+  }
+  const {job} = post("stage-archive");
+  now = 119999;
+  assert.equal(post("status", job).state, "packing");
+  now++;
+  assert.equal(post("collect", job).status, 404);
+  const bodies = sent.mock.calls.map(c => c.arguments[1].body);
+  assert.deepEqual(bodies.map(b => JSON.parse(b).event), ["paxarc.job_start", "paxarc.job_progress"]);
+  assert.ok(!bodies.join("").includes(job));
+});

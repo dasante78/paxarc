@@ -15,6 +15,19 @@ verified account + workspace → application permission check
 
 [AI Detect](DETECT.md) takes named denial events only. The monitor derives a per-instance group from the two validated ASCII IDs separated by a zero byte using standard HMAC-SHA256 and a random 32-byte internal key. Only the first 32 hex characters of the result are used. No raw IDs or requests are retained. Ordered maps track groups by latest event and cooldowns by alert time. Pruning is lazy. Python serializes state updates with a lock and performs logging outside the lock. Node updates state synchronously. Neither adapter creates routes or shares decoy timelines. See [bounds and delivery](DETECT.md#operating-limits).
 
+## AI Contain
+
+```text
+Normal application requests ───────────────→ unchanged application
+Decoy file or inventory → archive / catalog → instructions (visit)
+  empty POST stage-archive / stage-catalog → queued  (job_start)
+  status with job handle ──────────────────→ packing (job_progress)
+  status with job handle ──────────────────→ ready   (job_ready)
+  collect once ────────────────────────────→ bundled JSON (job_collect)
+```
+
+[AI Contain](CONTAIN.md) advances only on requests. All four job events share an internal log ID. The initial timeline reference is saved with the job. Admission is capped at 60 starts per rolling minute, shared by both branches per handler. Fixed two-minute expiry and insertion-order cleanup bound pending state to 120 entries. FastAPI serializes transitions with the handler lock. Node runs them synchronously. Every simulated operation is local. Only the existing configured notification channel can deliver alerts.
+
 ## AI Distraction protocol
 
 The host chooses an unused recovery path. An optional GET-only path serves a synthetic notice. Up to eight optional ghost endpoints simulate retired routes. All return JSON and stay out of FastAPI OpenAPI. Unmatched requests continue through the existing application. The SDK does not change any normal response to advertise the decoy.

@@ -112,6 +112,14 @@ class Decoy:
 
     def post(self, h, now, ref):
         action = h.get("x-recovery-action")
+        if self.records and self.records.jobs:
+            jobs = self.records.jobs
+            if action in ("stage-archive", "stage-catalog"):
+                return reply(*jobs.start(action[6:], self.alerts, now, ref))
+            if action in ("status", "collect"):
+                return reply(
+                    *jobs.advance(h.get("x-recovery-job", ""), action, self.alerts, now)
+                )
         if action == "start":
             return self.begin(now, ref)
         if action == "move":
@@ -159,7 +167,7 @@ class Decoy:
             return reply({"error": "No request body expected"}, 413)
         if any(
             len(h.getlist("x-recovery-" + key)) > 1
-            for key in ("action", "cell", "round", "code", "ticket")
+            for key in ("action", "cell", "round", "code", "ticket", "job")
         ):
             return reply({"error": "Duplicate header"}, 400)
         with self.lock:
@@ -199,12 +207,15 @@ def install_decoy(
     timelines: bool = False,
     completion_alerts: bool = False,
     decoy_files: bool = False,
+    contain: bool = False,
     file_probe_alerts: bool = False,
     decoy_key: DecoyKey | None = None,
     ghost_paths: list[str] | tuple[str, ...] = (),
 ):
     """Mount the selected decoys, checking all routes before changing the app."""
     metadata = recovery_notice(path)
+    if not isinstance(contain, bool):
+        raise TypeError("contain must be a boolean")
     if not isinstance(decoy_files, bool) or not isinstance(file_probe_alerts, bool):
         raise TypeError("decoy_files and file_probe_alerts must be booleans")
     if not isinstance(completion_alerts, bool):
@@ -245,6 +256,7 @@ def install_decoy(
         or changelog
         or decoy_key
         or decoy_files
+        or contain
     ):
         records = Records(
             path,
@@ -254,6 +266,7 @@ def install_decoy(
             changelog=changelog,
             decoy_key=decoy_key,
             decoy_files=decoy_files,
+            contain=contain,
             ghost_paths=ghost_paths,
         )
         metadata["links"] = records.links
@@ -264,6 +277,7 @@ def install_decoy(
         + (2 if ghost_paths else 0)
         + int(completion_alerts)
         + int(decoy_files)
+        + 4 * int(contain)
     )
     decoy = Decoy(
         Alerts(service, path, webhook, extra_slots=extra_slots, timelines=timelines),

@@ -1,4 +1,4 @@
-"""Paxarc AI Distraction and AI Detect for FastAPI."""
+"""Paxarc AI Distraction, AI Detect and AI Contain for FastAPI."""
 
 from .decoy import install_decoy, recovery_notice
 from .detect import PermissionMonitor

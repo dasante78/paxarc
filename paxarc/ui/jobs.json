@@ -1,0 +1,24 @@
+{
+  "archive": {
+    "title": "Snapshot restore",
+    "source": "snap-031",
+    "result": {
+      "volume": "cold-02",
+      "manifest": [
+        {"service": "catalog", "revision": 31, "state": "sealed"},
+        {"service": "archive", "revision": 31, "state": "sealed"}
+      ]
+    }
+  },
+  "catalog": {
+    "title": "Inventory export",
+    "source": "cobalt",
+    "result": {
+      "region": "west",
+      "records": [
+        {"worker": "cobalt-b", "task": "catalog-sync"},
+        {"worker": "cobalt-b", "task": "archive-copy"}
+      ]
+    }
+  }
+}

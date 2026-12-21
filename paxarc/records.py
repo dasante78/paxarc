@@ -5,6 +5,7 @@ import secrets
 from collections import deque
 from uuid import uuid4
 
+from .contain import Jobs
 from .games import UI
 from .timeline import linked
 
@@ -25,6 +26,7 @@ class Records:
         changelog=False,
         decoy_key=None,
         decoy_files=False,
+        contain=False,
         ghost_paths=(),
     ):
         if not isinstance(labyrinth, bool) or not isinstance(honeypots, bool):
@@ -36,9 +38,15 @@ class Records:
         self.honeypots = honeypots
         self.event = "paxarc.honeytoken" if legacy else "paxarc.honeypot"
         catalog = json.loads((UI / "records.json").read_text()) if labyrinth else {}
-        names = [*catalog, *(TITLES if honeypots else ())]
+        self.jobs = Jobs() if contain else None
+        job_names = list(self.jobs.templates) if self.jobs else []
+        names = [*catalog, *(TITLES if honeypots else ()), *job_names]
         urls = {name: f"{path}?record={name}" for name in names}
-        self.links = {k: urls[k] for k in ("inventory", *TITLES) if k in urls}
+        self.links = {
+            k: urls[k] for k in ("inventory", *TITLES, *job_names) if k in urls
+        }
+        for name in job_names:
+            self.pages[name] = self.jobs.page(name)
         for name, info in catalog.items():
             self.pages[name] = {
                 **info,
@@ -91,7 +99,9 @@ class Records:
             if not head:
                 if name.endswith(".json"):
                     event = "paxarc.file"
-                elif name in ("key", "files"):
+                elif name in ("key", "files") or (
+                    self.jobs and name in self.jobs.templates
+                ):
                     event = "paxarc.visit"
                 elif name == "changelog":
                     event = "paxarc.changelog"

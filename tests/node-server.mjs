@@ -7,6 +7,7 @@ const decoyKey = process.argv.includes("keys") ?
 const decoy = installDecoy({
   decoyKey, completionAlerts: process.argv.includes("complete"),
   decoyFiles: process.argv.includes("files"),
+  contain: process.argv.includes("contain"),
   fileProbeAlerts: process.argv.includes("probes"),
   path, noticePath: "/fixture-metadata", service: "fixture",
   labyrinth: process.argv.includes("labyrinth"),

@@ -17,7 +17,7 @@
   "jobs": {
     "title": "Scheduled jobs",
     "data": {"next": "catalog-sync", "interval": "daily"},
-    "links": ["export"]
+    "links": ["export", "catalog"]
   },
   "workers": {
     "title": "Worker pool",
@@ -27,7 +27,7 @@
   "retention": {
     "title": "Archive policy",
     "data": {"copies": 2, "retention_days": 30},
-    "links": ["backup"]
+    "links": ["backup", "archive"]
   },
   "storage": {
     "title": "Archive volumes",

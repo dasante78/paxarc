@@ -64,6 +64,7 @@ def game_client(modes):
             timelines="timelines" in modes,
             completion_alerts="complete" in modes,
             decoy_files="files" in modes,
+            contain="contain" in modes,
             file_probe_alerts="probes" in modes,
             decoy_key=marker,
             changelog="changelog" in modes,
@@ -884,3 +885,108 @@ def test_operator_only_alert_command(runtime):
     assert (
         result.returncode == 1 and "private-secret" not in result.stderr + result.stdout
     )
+
+
+@pytest.mark.parametrize("modes", [("files", "labyrinth", "honeypots")])
+def test_contain_disabled(api, modes):
+    client, records = api
+    assert not {"archive", "catalog"} & client.get(ROOT).json()["links"].keys()
+    for name in ["archive", "catalog"]:
+        assert client.get(ROOT + "?record=" + name).status_code == 404
+        assert post(client, "stage-" + name).status_code == 400
+    assert post(client, "status").status_code == 400
+    assert not any("job" in item["event"] for item in records())
+
+
+@pytest.mark.parametrize(
+    "modes", [("contain", "files", "timelines", "labyrinth", "honeypots")]
+)
+@pytest.mark.parametrize(
+    "kind,doc,leaf,output",
+    [
+        ("archive", "backups.json", "retention", "manifest"),
+        ("catalog", "inventory.json", "jobs", "records"),
+    ],
+)
+def test_job_trail(api, modes, kind, doc, leaf, output):
+    client, records = api
+    links = client.get(ROOT).json()["links"]
+    assert kind in client.get(ROOT + "?record=" + leaf).json()["links"]
+    link = client.get(ROOT + "?record=" + doc).json()["links"][kind]
+    assert client.head(link).status_code == 200
+    page = client.get(link).json()
+    assert page["action"] == "stage-" + kind and output not in page
+    headers = {"X-Recovery-Action": page["action"]}
+    assert client.post(link, headers=headers, content="private").status_code == 413
+    assert (
+        client.post(
+            link, headers={**headers, "Sec-Fetch-Site": "cross-site"}
+        ).status_code
+        == 403
+    )
+    start = client.post(link, headers=headers)
+    assert start.status_code == 202 and start.json()["state"] == "queued"
+    job = start.json()["job"]
+    assert re.fullmatch("job_[0-9a-f]{32}", job)
+    h = {"X-Recovery-Job": job}
+    assert post(client, "collect", **h).status_code == 409
+    assert post(client, "status", **{"X-Recovery-Job": "private"}).status_code == 404
+    assert (
+        client.post(
+            ROOT, headers=[("X-Recovery-Action", "status"), *h.items(), *h.items()]
+        ).status_code
+        == 400
+    )
+    assert post(client, "status", **h).json() == {"state": "packing", "next": "status"}
+    for _ in range(2):
+        assert post(client, "status", **h).json() == {
+            "state": "ready",
+            "next": "collect",
+        }
+    done = post(client, "collect", **h)
+    assert done.status_code == 200 and "no-store" in done.headers["cache-control"]
+    context = {"volume": "cold-02"} if kind == "archive" else {"region": "west"}
+    assert set(done.json()) == {"state", "source", output, *context}
+    assert context.items() <= done.json().items()
+    assert done.json()["state"] == "complete"
+    assert done.json()["source"] == page["source"] and len(done.json()[output]) == 2
+    assert post(client, "collect", **h).status_code == 404
+    assert post(client, "status", **h).status_code == 404
+    events = records()
+    assert [row["event"] for row in events[-6:]] == [
+        "paxarc.file",
+        "paxarc.visit",
+        "paxarc.job_start",
+        "paxarc.job_progress",
+        "paxarc.job_ready",
+        "paxarc.job_collect",
+    ]
+    assert len({row["timeline"]["id"] for row in events[-6:]}) == 1
+    assert len({row["id"] for row in events[-4:]}) == 1
+    assert all(row["resource"] == kind for row in events[-4:])
+    assert all(x not in json.dumps(events) for x in (job, "private", page["source"]))
+    ticket = client.get(links["backup"]).json()["ticket"]
+    assert post(client, "verify", **{"X-Recovery-Ticket": ticket}).status_code == 403
+    assert client.get("/health").text == "ok"
+
+
+@pytest.mark.parametrize("modes", [("contain",)])
+def test_contain_standalone_isolated_and_bounded(api, modes):
+    client, records = api
+    assert set(client.get(ROOT).json()["links"]) == {"archive", "catalog"}
+    jobs = [
+        post(client, "stage-" + name).json()["job"] for name in ("archive", "catalog")
+    ]
+    for job in jobs:
+        assert (
+            post(client, "status", **{"X-Recovery-Job": job}).json()["state"]
+            == "packing"
+        )
+    for job, source in zip(jobs, ["snap-031", "cobalt"], strict=True):
+        h = {"X-Recovery-Job": job}
+        assert post(client, "status", **h).json()["state"] == "ready"
+        assert post(client, "collect", **h).json()["source"] == source
+    for _ in range(58):
+        assert post(client, "stage-archive").status_code == 202
+    assert post(client, "stage-catalog").status_code == 429
+    assert all("timeline" not in row for row in records())
