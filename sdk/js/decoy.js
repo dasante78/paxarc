@@ -3,6 +3,7 @@ import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {records} from "./records.js";
 import {alerts} from "./alerts.js";
+import {SessionGuard} from "./guard.js";
 import {DecoyKey} from "./keys.js";
 import {linked, splitRef} from "./timeline.js";
 import {start, legal, play} from "./games.js";
@@ -67,7 +68,7 @@ export function recoveryNotice(path) {
 
 export function installDecoy({
   service, path, noticePath, webhook, labyrinth = false, honeypots, honeytokens,
-  changelog = false, ghostPaths = [], timelines = false, contain = false,
+  changelog = false, ghostPaths = [], timelines = false, contain = false, guard,
   completionAlerts = false, decoyKey, decoyFiles = false, fileProbeAlerts = false,
 } = {}) {
   // Emit only the original event for installations using the old option.
@@ -77,6 +78,8 @@ export function installDecoy({
   if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
     throw new Error("Use a short service label");
   const metadata = recoveryNotice(path);
+  if (guard !== undefined && (!(guard instanceof SessionGuard) || !contain))
+    throw new TypeError("SessionGuard requires contain: true");
   if (typeof contain !== "boolean") throw new TypeError("contain must be a boolean");
   if (typeof decoyFiles !== "boolean" || typeof fileProbeAlerts !== "boolean")
     throw new TypeError("decoyFiles and fileProbeAlerts must be booleans");
@@ -170,9 +173,9 @@ export function installDecoy({
     }
     const action = h["x-recovery-action"];
     if (contain && (action === "stage-archive" || action === "stage-catalog"))
-      return extra.queue.start(action.slice(6), now, ref, send);
+      return extra.queue.start(action.slice(6), now, ref, send, guard?._jobOwner(req));
     if (contain && (action === "status" || action === "collect"))
-      return extra.queue.advance(h["x-recovery-job"], action, now, send);
+      return extra.queue.advance(h["x-recovery-job"], action, now, send, guard, req);
     if (action === "start") {
       while (starts.length && starts[0] <= now - 60000) starts.shift();
       if (starts.length >= 60) return send(429, {error: "Busy"});

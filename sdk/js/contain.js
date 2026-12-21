@@ -13,7 +13,7 @@ export function jobs(notify) {
   }]));
   return {
     pages,
-    start(name, now, ref, send) {
+    start(name, now, ref, send, owner) {
       while (starts.length && starts[0] <= now - 60000) starts.shift();
       if (starts.length >= 60) return send(429, {error: "Busy"});
       for (const [key, entry] of pending) {
@@ -23,10 +23,10 @@ export function jobs(notify) {
       starts.push(now);
       const job = "job_" + opaque(), id = opaque();
       const trace = notify("paxarc.job_start", id, {resource: name}, ref);
-      pending.set(job, {expires: now + 120000, name, id, ref: trace, polls: 0});
+      pending.set(job, {expires: now + 120000, name, id, ref: trace, polls: 0, owner});
       return send(202, {job, state: "queued", next: "status"});
     },
-    advance(token, action, now, send) {
+    advance(token, action, now, send, guard, req) {
       const job = pending.get(token);
       if (!job || job.expires <= now) {
         pending.delete(token);
@@ -37,6 +37,7 @@ export function jobs(notify) {
         if (job.polls < 2) return send(409, {error: "Job pending", next: "status"});
         pending.delete(token);
         notify("paxarc.job_collect", id, {resource: name}, ref);
+        if (job.owner && job.owner === guard?._jobOwner(req)) guard._observe(job.owner, undefined, id);
         return send(200, {state: "complete", source: rows[name].source, ...rows[name].result});
       }
       if (job.polls < 2) {

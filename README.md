@@ -1,10 +1,10 @@
 # Paxarc · AI defense for developers
 
-**Distract. Detect. Contain.** Paxarc 0.11 alpha brings self-hosted AI agent defense to FastAPI and Node. Your application keeps control of access. No model calls required.
+**Distract. Detect. Contain.** Paxarc 0.12 alpha brings self-hosted AI agent defense to FastAPI and Node. Your application keeps control of access. No model calls required.
 
 - [AI Distraction](#ai-distraction) offers fictional files, credentials, services and recovery puzzles.
 - [AI Detect](DETECT.md) warns you when a signed-in account tries several restricted actions in one workspace. It uses the application's existing permission checks. No decoy required.
-- [AI Contain](CONTAIN.md) takes a decoy interaction through a fictional snapshot restore or catalog export. An agent can follow the job to a synthetic result. No production job runs.
+- [AI Contain](CONTAIN.md) takes a decoy interaction through a fictional snapshot restore or catalog export. An agent can follow the job to a synthetic result. No production job runs. [Session Guard](GUARD.md) can also temporarily deny selected real operations after two signals from one verified session.
 
 ## AI Distraction
 
@@ -28,6 +28,8 @@ For AI Detect alone, use the [permission monitor setup](DETECT.md). The steps he
 
 Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. This is a pre-release for a single process or a route pinned to one instance.
 
+**Upgrading to 0.12.** The [optional guard](GUARD.md) starts in observe mode. Supply a trusted session lookup, attach the guard to the decoy and selected private routes, then report confirmed permission denials. Existing installations remain unchanged. The [examples](https://github.com/dasante78/paxarc-examples) demonstrate both modes.
+
 **Upgrading to 0.11.** To add fictional jobs to an existing decoy, set `contain=True` in Python, `contain: true` in JavaScript or `PAXARC_CONTAIN=1` in serve.mjs. Jobs default to off. See [workflow and limits](CONTAIN.md).
 
 **Upgrading to 0.10.** Existing users keep the same behavior. To enable AI Detect, create one PermissionMonitor and report confirmed authorization denials. Accept `paxarc.permission_probe` in your receiver. This event is separate from decoy traffic and contains no path or timeline.
@@ -42,7 +44,7 @@ Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./pa
 
 **Upgrading from 0.5 alpha 1.** The backup and export feature is now called AI Honeypots. New installs use `honeypots` or `PAXARC_HONEYPOTS` and emit `paxarc.honeypot`. The old `honeytokens` option or `PAXARC_HONEYTOKENS` still emits `paxarc.honeytoken` for existing alert rules. To migrate, accept both event names in your receiver first, switch to the new setting and verify one alert. Supply only one setting per service. There is no duplicate notification.
 
-**Upgrading from 0.4.** Install 0.11, choose optional features and restart the service. Existing challenge clients can keep using the same path.
+**Upgrading from 0.4.** Install 0.12, choose optional features and restart the service. Existing challenge clients can keep using the same path.
 
 **Upgrading from 0.3.** Remove the old `protect` mount, public links and ARCADE.md before installing. The 0.4 API replaces the browser arcade. It has no default path. Update event filters from `repo` to `service` and check the new signals below.
 
@@ -194,6 +196,7 @@ By default the SDK emits JSON warnings on the Python `paxarc` logger or Node std
 | `paxarc.ghost_action` | POST, PUT, PATCH or DELETE on a ghost endpoint | Review the path and method against your gateway logs. No operation ran. |
 | `paxarc.labyrinth` | Read of a fictional inventory record | Review the resource names for unexpected exploration. |
 | `paxarc.honeypot` | First validation of a live backup or export ticket | Investigate attempted use. Match the ID to its visit when available. |
+| `paxarc.contain_*` | Session match, guarded action, release, missing context or capacity warning | [Review policy, recovery and event names](GUARD.md#audit-and-limits). |
 | `paxarc.job_start`, `paxarc.job_progress`, `paxarc.job_ready`, `paxarc.job_collect` | A simulated restore or export advances | Review the four stages by shared log ID. [Job details](CONTAIN.md). |
 | `paxarc.play` | First legal move in a run | Check recent activity on that service while the challenge continues. |
 | `paxarc.complete` | Final win, when completion alerts are enabled | All eight puzzles were solved. No redemption is needed for this warning. |

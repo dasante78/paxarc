@@ -2,6 +2,8 @@
 
 An agent using an ordinary account might try changing billing, exporting data, creating a key and changing roles. AI Detect groups denials from the same account in the same workspace and warns you once. It works independently of AI Distraction. No model, external database, HTTP middleware or hosted account required.
 
+For optional session containment, use [Session Guard](GUARD.md) in place of the standalone monitor in the examples below. An account-wide alert alone cannot trigger a restriction. Guarded sessions need separate evidence of a completed fictional job and distinct denials for the same verified session.
+
 ## Where to connect
 
 Use your existing server-side permission check. Create one monitor per service process at startup. **Only report actions your app has already decided to deny for a signed-in account in a verified workspace.** Preserve the original response and authorization policy. Ignore login failures, expired sessions, unknown routes, generic HTTP errors and routine UI permission checks.

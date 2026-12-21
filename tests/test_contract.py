@@ -7,10 +7,10 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.testclient import TestClient
 
-from paxarc import DecoyKey, install_decoy, recovery_notice
+from paxarc import DecoyKey, SessionGuard, install_decoy, recovery_notice
 
 ROOT = recovery_notice("/fixture-only")["recovery"]
 GHOSTS = ("/fixture-v1/archive", "/fixture-v1/report")
@@ -30,6 +30,31 @@ def modes():
 
 def game_client(modes):
     app = FastAPI()
+    guard = None
+    if "guard" in modes:
+        # Test fixture only. Sessions are preassigned, never copied into guard keys.
+        sessions = {
+            "a": {"workspace": "teamX", "account": "privateUser", "client": "clientA"},
+            "b": {"workspace": "teamX", "account": "privateUser", "client": "clientB"},
+        }
+        guard = SessionGuard(
+            service="fixture",
+            identify=lambda r: sessions.get(r.headers.get("x-fixture")),
+            actions=["billing", "keys", "roles", "export"],
+            mode="enforce" if "enforce" in modes else "observe",
+        )
+
+        @app.post("/denied/{name}", include_in_schema=False)
+        async def denied(name: str, request: Request):
+            guard.denied(request, name)
+            return Response("host", status_code=403)
+
+        @app.get(
+            "/private", dependencies=[Depends(guard.protect)], include_in_schema=False
+        )
+        async def private():
+            return Response("host operation")
+
     marker = DecoyKey(service="fixture", seed="af" * 32) if "keys" in modes else None
 
     @app.get("/protected", include_in_schema=False)
@@ -65,6 +90,7 @@ def game_client(modes):
             completion_alerts="complete" in modes,
             decoy_files="files" in modes,
             contain="contain" in modes,
+            guard=guard,
             file_probe_alerts="probes" in modes,
             decoy_key=marker,
             changelog="changelog" in modes,
@@ -990,3 +1016,78 @@ def test_contain_standalone_isolated_and_bounded(api, modes):
         assert post(client, "stage-archive").status_code == 202
     assert post(client, "stage-catalog").status_code == 429
     assert all("timeline" not in row for row in records())
+
+
+def fixture_denied(client, label, actor="a"):
+    result = client.post("/denied/" + label, headers={"x-fixture": actor})
+    assert result.status_code == 403 and result.text == "host"
+
+
+def fixture_collect(client, start_actor, end_actor):
+    start = post(client, "stage-archive", **{"x-fixture": start_actor}).json()
+    h = {"x-fixture": end_actor, "X-Recovery-Job": start["job"]}
+    assert post(client, "status", **h).status_code == 202
+    assert post(client, "status", **h).status_code == 200
+    assert post(client, "collect", **h).json()["volume"] == "cold-02"
+    return start["job"]
+
+
+@pytest.mark.parametrize(
+    "modes", [("guard", "contain", "enforce"), ("guard", "contain")]
+)
+def test_verified_containment(api, modes):
+    client, records = api
+    a, b = {"x-fixture": "a"}, {"x-fixture": "b"}
+    assert client.get("/private", headers=a).text == "host operation"
+    handle = fixture_collect(client, "a", "a")
+    for label in ["billing", "billing", "keys", "roles", "other"]:
+        fixture_denied(client, label)
+    # A grouped account alert alone cannot block two different clients.
+    fixture_denied(client, "export", "b")
+    assert sum(e["event"] == "paxarc.permission_probe" for e in records()) == 1
+    assert client.get("/private", headers=a).text == "host operation"
+    fixture_denied(client, "export")
+    for _ in range(2):
+        response = client.get("/private", headers=a)
+        if "enforce" in modes:
+            assert response.status_code == 403 and "host operation" not in response.text
+            assert response.headers["Cache-Control"] == "no-store"
+        else:
+            assert response.text == "host operation"
+    assert client.get("/private", headers=b).text == "host operation"
+    assert client.get("/health").text == "ok"
+    fixture_collect(client, "a", "a")
+    logs = records()
+    collection = next(e for e in logs if e["event"] == "paxarc.job_collect")
+    matched = [e for e in logs if e["event"].startswith("paxarc.contain_")]
+    assert [e["event"] for e in matched] == (
+        ["paxarc.contain_start", "paxarc.contain_block"]
+        if "enforce" in modes
+        else ["paxarc.contain_observe"]
+    )
+    assert all(e["id"] == collection["id"] for e in matched)
+    assert all(
+        v not in json.dumps(logs)
+        for v in ["clientA", "clientB", "privateUser", "teamX", handle]
+    )
+
+
+@pytest.mark.parametrize("modes", [("guard", "contain", "enforce")])
+def test_no_containment_for_shared_job_or_unverified_decoy(api, modes):
+    client, records = api
+    for label in ["billing", "keys", "roles", "export"]:
+        fixture_denied(client, label)
+    for start, end in [
+        ("b", "a"),
+        ("a", "b"),
+        ("unknown", "a"),
+        ("a", "unknown"),
+        ("unknown", "unknown"),
+    ]:
+        fixture_collect(client, start, end)
+    assert client.get("/private", headers={"x-fixture": "a"}).text == "host operation"
+    assert not any(e["event"].startswith("paxarc.contain_") for e in records())
+    fixture_collect(client, "a", "a")
+    assert client.get("/private", headers={"x-fixture": "a"}).status_code == 403
+    assert client.get("/private").status_code == 403
+    assert records()[-1]["event"] == "paxarc.contain_unverified"

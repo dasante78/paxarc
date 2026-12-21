@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paxarc"
-version = "0.11.0a1"
-description = "Paxarc AI Distraction, AI Detect and AI Contain for FastAPI. Self-hosted decoys, permission alerts and simulated jobs."
+version = "0.12.0a1"
+description = "Paxarc AI Distraction, AI Detect and AI Contain for FastAPI. Self-hosted decoys, permission alerts and optional session restrictions."
 requires-python = ">=3.11"
 license = "Apache-2.0"
 readme = "README.md"

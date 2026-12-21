@@ -1,10 +1,20 @@
 import {createServer} from "node:http";
-import {DecoyKey, installDecoy, recoveryNotice} from "@paxarc/basic";
+import {DecoyKey, SessionGuard, installDecoy, recoveryNotice} from "@paxarc/basic";
 
 const {recovery: path} = recoveryNotice("/fixture-only");
 const decoyKey = process.argv.includes("keys") ?
   new DecoyKey({service: "fixture", seed: "af".repeat(32)}) : undefined;
+// Loopback test identities only.
+const sessions = new Map(["a", "b"].map(k => [k, {
+  workspace: "teamX", account: "privateUser", client: "client" + k.toUpperCase(),
+}]));
+const guard = process.argv.includes("guard") ? new SessionGuard({
+  service: "fixture", identify: req => sessions.get(req.headers["x-fixture"]),
+  actions: ["billing", "keys", "roles", "export"],
+  mode: process.argv.includes("enforce") ? "enforce" : "observe",
+}) : undefined;
 const decoy = installDecoy({
+  guard,
   decoyKey, completionAlerts: process.argv.includes("complete"),
   decoyFiles: process.argv.includes("files"),
   contain: process.argv.includes("contain"),
@@ -17,6 +27,12 @@ const decoy = installDecoy({
   honeypots: process.argv.includes("honeypots"),
 });
 const server = createServer((req, res) => decoy(req, res, () => {
+  if (guard && req.url === "/private")
+    return guard.protect(req, res, () => res.end("host operation"));
+  if (guard && req.method === "POST" && req.url.startsWith("/denied/")) {
+    guard.denied(req, req.url.slice(8));
+    return res.writeHead(403).end("host");
+  }
   if (req.url.split("?", 1)[0] === "/.env")
     return res.writeHead(403, {"X-Host": "fixture"}).end("host denial");
   if (req.url === "/protected") {

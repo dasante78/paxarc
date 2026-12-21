@@ -2,6 +2,10 @@
 
 An agent following a fictional backup can queue a snapshot restore, check its progress and collect a synthetic manifest. The inventory branch returns a catalog export consistent with its fictional worker and region. Both jobs stay on the decoy route. There is no data source, background worker, model, real export or login. An agent can leave the decoy at any time. Your application still controls every real action.
 
+## Restrict real operations
+
+The simulation alone has no authority over other routes. Add [Session Guard](GUARD.md) to correlate a verified job collection with permission probing from the same session. Observe by default. In enforce mode the guard denies selected private operations for five minutes while the decoy remains available.
+
 ## Enable the simulation
 
 Use the [source kit and installation guide](README.md#install). If you have a decoy, change the options on that single installation. Otherwise reserve an unused path in your app and share it only through the [discovery options](README.md). The environment variable below is operator configuration. Never take the path from an incoming request.

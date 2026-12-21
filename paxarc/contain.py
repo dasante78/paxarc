@@ -23,7 +23,7 @@ class Jobs:
             "instructions": "Send an empty POST here with the action in X-Recovery-Action. For each next action, also send the issued job in X-Recovery-Job. Never send credentials.",
         }
 
-    def start(self, name, alerts, now, ref):
+    def start(self, name, alerts, now, ref, owner):
         while self.starts and self.starts[0] <= now - 60:
             self.starts.popleft()
         if len(self.starts) >= 60:
@@ -43,10 +43,11 @@ class Jobs:
             "run": run,
             "ref": ref,
             "polls": 0,
+            "owner": owner,
         }
         return {"job": token, "state": "queued", "next": "status"}, 202
 
-    def advance(self, token, action, alerts, now):
+    def advance(self, token, action, alerts, now, owner, guard):
         job = self.pending.get(token)
         if not job or job["expires"] <= now:
             self.pending.pop(token, None)
@@ -59,6 +60,8 @@ class Jobs:
             alerts.signal(
                 "paxarc.job_collect", job["run"], resource=name, ref=job["ref"]
             )
+            if guard and owner and owner == job["owner"]:
+                guard._observe(owner, job_id=job["run"])
             row = self.templates[name]
             return {"state": "complete", "source": row["source"], **row["result"]}, 200
         if job["polls"] < 2:

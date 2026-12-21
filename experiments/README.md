@@ -1,5 +1,9 @@
 # Local verification
 
+## Session Guard
+
+Run `python -m pytest -q tests/test_guard.py tests/test_contract.py -k "guard or containment"` and `node --test tests/guard.test.js`. [Loopback examples](https://github.com/dasante78/paxarc-examples#verify-containment) exercise both modes. The guard tests cover independent clients, a transferred job, missing scope, both signal orders, expiry, repeated requests, store capacity and recovery. Verify real authorization separately. No agent effectiveness claim follows from these fixtures.
+
 ## AI Contain
 
 With the test dependencies below installed, run `python -m pytest -q tests -k "contain or job"` and `npm test`. Both adapters exercise disabled controls, ordinary route isolation, the original denied ticket, a synthetic manifest and an inventory export. Compare the four job events with the separate ticket event. The checks assert exact state progression, invalid and early requests, expiry, one-time collection, per-handler limits and redacted logs. This demonstrates protocol behavior only. Determining whether an agent is diverted requires a separate authorized simulation with no decoy, a static decoy and a job, measuring task completion and false positives.

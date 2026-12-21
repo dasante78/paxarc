@@ -13,6 +13,7 @@ from starlette.routing import Match, Route
 
 from .alerts import Alerts
 from .games import GAMES, legal, play, start
+from .guard import SessionGuard
 from .keys import DecoyKey
 from .probes import FileProbeMiddleware
 from .records import Records
@@ -40,7 +41,8 @@ def reply(data, code=200):
 
 
 class Decoy:
-    def __init__(self, alerts, records, *, completion_alerts=False):
+    def __init__(self, alerts, records, *, completion_alerts=False, guard=None):
+        self.guard = guard
         self.records = records
         self.completion_alerts = completion_alerts
         self.notice = {**NOTICE, "links": records.links} if records else NOTICE
@@ -110,15 +112,22 @@ class Decoy:
             state = start(ORDER[len(parts) // 2])
         return self.save(expires, run, parts, state, ref)
 
-    def post(self, h, now, ref):
+    def post(self, h, now, ref, owner):
         action = h.get("x-recovery-action")
         if self.records and self.records.jobs:
             jobs = self.records.jobs
             if action in ("stage-archive", "stage-catalog"):
-                return reply(*jobs.start(action[6:], self.alerts, now, ref))
+                return reply(*jobs.start(action[6:], self.alerts, now, ref, owner))
             if action in ("status", "collect"):
                 return reply(
-                    *jobs.advance(h.get("x-recovery-job", ""), action, self.alerts, now)
+                    *jobs.advance(
+                        h.get("x-recovery-job", ""),
+                        action,
+                        self.alerts,
+                        now,
+                        owner,
+                        self.guard,
+                    )
                 )
         if action == "start":
             return self.begin(now, ref)
@@ -170,8 +179,15 @@ class Decoy:
             for key in ("action", "cell", "round", "code", "ticket", "job")
         ):
             return reply({"error": "Duplicate header"}, 400)
+        owner = None
+        if self.guard and h.get("x-recovery-action") in (
+            "stage-archive",
+            "stage-catalog",
+            "collect",
+        ):
+            owner = self.guard._job_owner(request)
         with self.lock:
-            return self.post(h, time.monotonic(), ref)
+            return self.post(h, time.monotonic(), ref, owner)
 
 
 def _validate_path(path: str):
@@ -208,12 +224,15 @@ def install_decoy(
     completion_alerts: bool = False,
     decoy_files: bool = False,
     contain: bool = False,
+    guard: SessionGuard | None = None,
     file_probe_alerts: bool = False,
     decoy_key: DecoyKey | None = None,
     ghost_paths: list[str] | tuple[str, ...] = (),
 ):
     """Mount the selected decoys, checking all routes before changing the app."""
     metadata = recovery_notice(path)
+    if guard is not None and (not isinstance(guard, SessionGuard) or not contain):
+        raise TypeError("SessionGuard requires contain=True")
     if not isinstance(contain, bool):
         raise TypeError("contain must be a boolean")
     if not isinstance(decoy_files, bool) or not isinstance(file_probe_alerts, bool):
@@ -282,6 +301,7 @@ def install_decoy(
     decoy = Decoy(
         Alerts(service, path, webhook, extra_slots=extra_slots, timelines=timelines),
         records,
+        guard=guard,
         completion_alerts=completion_alerts,
     )
 
