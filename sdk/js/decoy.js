@@ -3,6 +3,7 @@ import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {records} from "./records.js";
 import {alerts} from "./alerts.js";
+import {RedisGuard} from "./shared.js";
 import {SessionGuard} from "./guard.js";
 import {DecoyKey} from "./keys.js";
 import {linked, splitRef} from "./timeline.js";
@@ -78,7 +79,7 @@ export function installDecoy({
   if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
     throw new Error("Use a short service label");
   const metadata = recoveryNotice(path);
-  if (guard !== undefined && (!(guard instanceof SessionGuard) || !contain))
+  if (guard !== undefined && (!(guard instanceof SessionGuard || guard instanceof RedisGuard) || !contain))
     throw new TypeError("SessionGuard requires contain: true");
   if (typeof contain !== "boolean") throw new TypeError("contain must be a boolean");
   if (typeof decoyFiles !== "boolean" || typeof fileProbeAlerts !== "boolean")
@@ -172,6 +173,8 @@ export function installDecoy({
         hint: games[state.game].hint});
     }
     const action = h["x-recovery-action"];
+    if (guard instanceof RedisGuard && ["stage-archive","stage-catalog","status","collect"].includes(action))
+      return guard._job(req,action,notify,ref,send);
     if (contain && (action === "stage-archive" || action === "stage-catalog"))
       return extra.queue.start(action.slice(6), now, ref, send, guard?._jobOwner(req));
     if (contain && (action === "status" || action === "collect"))

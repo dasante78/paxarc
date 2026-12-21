@@ -1,9 +1,9 @@
 # Paxarc · AI defense for developers
 
-**Distract. Detect. Contain.** Paxarc 0.12 alpha brings self-hosted AI agent defense to FastAPI and Node. Your application keeps control of access. No model calls required.
+**Distract. Detect. Contain.** Paxarc 0.13 alpha brings self-hosted AI agent defense to FastAPI and Node. Your application keeps control of access. No model calls required.
 
 - [AI Distraction](#ai-distraction) offers fictional files, credentials, services and recovery puzzles.
-- [AI Detect](DETECT.md) warns you when a signed-in account tries several restricted actions in one workspace. It uses the application's existing permission checks. No decoy required.
+- [AI Detect](DETECT.md) warns you when a signed-in account tries several restricted actions in one workspace. It uses the application's existing permission checks. A separate monitor flags high-volume successful exports. No decoy required.
 - [AI Contain](CONTAIN.md) takes a decoy interaction through a fictional snapshot restore or catalog export. An agent can follow the job to a synthetic result. No production job runs. [Session Guard](GUARD.md) can also temporarily deny selected real operations after two signals from one verified session.
 
 ## AI Distraction
@@ -26,7 +26,9 @@ Give your coding agent [the customization README](https://github.com/dasante78/p
 
 For AI Detect alone, use the [permission monitor setup](DETECT.md). The steps here install AI Distraction.
 
-Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. This is a pre-release for a single process or a route pinned to one instance.
+Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. Use one instance for local state. For jobs and session decisions across replicas, follow the [shared guard guide](SHARED.md).
+
+**Upgrading to 0.13.** Choose optional [RedisGuard](SHARED.md) for multi-worker applications. Its Redis methods are asynchronous. Keep SessionGuard for single-process deployments. Add [VolumeMonitor](DETECT.md#successful-exports-and-bulk-reads) independently to review unusually large or frequent successful operations. The [local comparison](experiments/README.md#local-comparison) includes a fixed-menu trial and per-run results.
 
 **Upgrading to 0.12.** The [optional guard](GUARD.md) starts in observe mode. Supply a trusted session lookup, attach the guard to the decoy and selected private routes, then report confirmed permission denials. Existing installations remain unchanged. The [examples](https://github.com/dasante78/paxarc-examples) demonstrate both modes.
 
@@ -44,7 +46,7 @@ Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./pa
 
 **Upgrading from 0.5 alpha 1.** The backup and export feature is now called AI Honeypots. New installs use `honeypots` or `PAXARC_HONEYPOTS` and emit `paxarc.honeypot`. The old `honeytokens` option or `PAXARC_HONEYTOKENS` still emits `paxarc.honeytoken` for existing alert rules. To migrate, accept both event names in your receiver first, switch to the new setting and verify one alert. Supply only one setting per service. There is no duplicate notification.
 
-**Upgrading from 0.4.** Install 0.12, choose optional features and restart the service. Existing challenge clients can keep using the same path.
+**Upgrading from 0.4.** Install 0.13, choose optional features and restart the service. Existing challenge clients can keep using the same path.
 
 **Upgrading from 0.3.** Remove the old `protect` mount, public links and ARCADE.md before installing. The 0.4 API replaces the browser arcade. It has no default path. Update event filters from `repo` to `service` and check the new signals below.
 
@@ -190,6 +192,8 @@ By default the SDK emits JSON warnings on the Python `paxarc` logger or Node std
 | `paxarc.visit` | Read of the notice, instructions, key record, file index or a ticket | Review as low confidence. A scanner or link preview can do this. |
 | `paxarc.file` | GET on a fictional file | Follow the optional timeline to see which links were used. |
 | `paxarc.permission_probe` | One account hits the threshold of distinct denied actions in one workspace | [Review recent permission changes and successful actions](DETECT.md). |
+| `paxarc.bulk_access` | A verified account reaches either configured count or byte limit | Check routine exports and expected activity by role. |
+| `paxarc.contain_unavailable` | A shared guard transition failed | Check the private store, connectivity and policy agreement. |
 | `paxarc.file_probe` | GET or HEAD on a watched path | Check the response in your own logs. The observer does not block access. |
 | `paxarc.changelog` | Read of the fictional release notes | Check which retired routes are contacted afterward. |
 | `paxarc.ghost` | GET on a configured ghost endpoint | Check for old clients, monitors or scans. |

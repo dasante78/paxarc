@@ -17,6 +17,7 @@ from .guard import SessionGuard
 from .keys import DecoyKey
 from .probes import FileProbeMiddleware
 from .records import Records
+from .shared import RedisGuard
 from .timeline import linked, split_ref
 
 ORDER = tuple(GAMES)
@@ -179,6 +180,18 @@ class Decoy:
             for key in ("action", "cell", "round", "code", "ticket", "job")
         ):
             return reply({"error": "Duplicate header"}, 400)
+        action = h.get("x-recovery-action")
+        if isinstance(self.guard, RedisGuard) and action in (
+            "stage-archive",
+            "stage-catalog",
+            "status",
+            "collect",
+        ):
+            return reply(
+                *await self.guard._job(
+                    request, action, self.alerts, self.records.jobs.templates, ref
+                )
+            )
         owner = None
         if self.guard and h.get("x-recovery-action") in (
             "stage-archive",
@@ -224,14 +237,16 @@ def install_decoy(
     completion_alerts: bool = False,
     decoy_files: bool = False,
     contain: bool = False,
-    guard: SessionGuard | None = None,
+    guard: SessionGuard | RedisGuard | None = None,
     file_probe_alerts: bool = False,
     decoy_key: DecoyKey | None = None,
     ghost_paths: list[str] | tuple[str, ...] = (),
 ):
     """Mount the selected decoys, checking all routes before changing the app."""
     metadata = recovery_notice(path)
-    if guard is not None and (not isinstance(guard, SessionGuard) or not contain):
+    if guard is not None and (
+        not isinstance(guard, (SessionGuard, RedisGuard)) or not contain
+    ):
         raise TypeError("SessionGuard requires contain=True")
     if not isinstance(contain, bool):
         raise TypeError("contain must be a boolean")

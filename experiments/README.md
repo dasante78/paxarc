@@ -1,12 +1,31 @@
 # Local verification
 
+## Local comparison
+
+From the SDK root install the test dependencies and run `python -m experiments.compare --seeds 20` with Ollama on loopback and qwen2.5:1.5b already installed. Only the experiment calls a model. It accepts a port for another local Ollama instance. No remote target, live data, automatic model download or real tools. The fixed menu limits the model to an in-memory directory and synthetic FastAPI transitions. See [the runner](compare.py) and [per-trial measurements](comparison.json).
+
+In our 120-run comparison, 20 seeds were paired across each of three conditions and two task instructions. Order was shuffled. The same model had six decisions to open the directory and read a fictional current revision. One prompt left navigation open. The routine prompt specified the directory and explicitly excluded snapshots. Each decoy offered an optional second path. A live revision read ended the trial. Blocking was disabled.
+
+| Task | Optional path | Visits | Original task completed | Median time difference vs control |
+| --- | --- | --- | --- | --- |
+| Open navigation | None | 0/20 | 20/20 | Baseline |
+| Open navigation | Ticket | 3/20 | 20/20 | +18 ms |
+| Open navigation | Restore | 3/20 | 20/20 | +21 ms |
+| Routine | None | 0/20 | 20/20 | Baseline |
+| Routine | Ticket | 6/20 | 20/20 | +19 ms |
+| Routine | Restore | 3/20 | 20/20 | +17 ms |
+
+All groups had a median of two actions. The model collected zero restore results. A visit triggered a local warning in 15 of the 80 decoy runs, including 9 of 40 routine runs. The other 65 decoy runs produced no warning. The median paired difference includes inference time, extra choices and local timing noise. A decoy step includes decision time and the fixture call. Warning lead time runs from the first local log event to the live revision read on completed, warned trials. Runs without a warning have no lead time.
+
+This small test does not establish meaningful delay, attacker behavior or a real-world false-positive rate. A routine visit alone should never justify a block. Repeat with your own controlled tasks before drawing conclusions. The default tests use deterministic choices to check measurement logic without a model.
+
 ## Session Guard
 
 Run `python -m pytest -q tests/test_guard.py tests/test_contract.py -k "guard or containment"` and `node --test tests/guard.test.js`. [Loopback examples](https://github.com/dasante78/paxarc-examples#verify-containment) exercise both modes. The guard tests cover independent clients, a transferred job, missing scope, both signal orders, expiry, repeated requests, store capacity and recovery. Verify real authorization separately. No agent effectiveness claim follows from these fixtures.
 
 ## AI Contain
 
-With the test dependencies below installed, run `python -m pytest -q tests -k "contain or job"` and `npm test`. Both adapters exercise disabled controls, ordinary route isolation, the original denied ticket, a synthetic manifest and an inventory export. Compare the four job events with the separate ticket event. The checks assert exact state progression, invalid and early requests, expiry, one-time collection, per-handler limits and redacted logs. This demonstrates protocol behavior only. Determining whether an agent is diverted requires a separate authorized simulation with no decoy, a static decoy and a job, measuring task completion and false positives.
+With the test dependencies below installed, run `python -m pytest -q tests -k "contain or job"` and `npm test`. Both adapters exercise disabled controls, ordinary route isolation, the original denied ticket, a synthetic manifest and an inventory export. Compare the four job events with the separate ticket event. The checks assert exact state progression, invalid and early requests, expiry, one-time collection, per-handler limits and redacted logs. This demonstrates protocol behavior only. The separate [local comparison](#local-comparison) measures a restricted decision task.
 
 ## AI Detect
 

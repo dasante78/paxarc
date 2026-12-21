@@ -80,6 +80,7 @@ class Alerts:
         method=None,
         group=None,
         actions=None,
+        volume=None,
     ):
         record = {
             "event": event,
@@ -96,6 +97,10 @@ class Alerts:
         if event == "paxarc.permission_probe":
             record.update(
                 group=group, actions=actions, count=len(actions), window_seconds=60
+            )
+        if event == "paxarc.bulk_access":
+            record.update(
+                group=group, count=volume[0], bytes_sent=volume[1], window_seconds=60
             )
         record.update(service=self.service, id=run)
         if path or self.path:
@@ -127,8 +132,8 @@ class Alerts:
             return
         if event == "paxarc.canary":
             slots = self.priority
-        elif event == "paxarc.permission_probe":
-            # PermissionMonitor already coalesces per group and caps all groups.
+        elif event in ("paxarc.permission_probe", "paxarc.bulk_access"):
+            # Each monitor already coalesces per group and caps all groups.
             slots = self.slots
         else:
             if now < self.sent.get(event, -1):

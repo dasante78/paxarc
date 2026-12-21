@@ -2,6 +2,8 @@
 
 AI Contain can temporarily deny protected operations while a caller can still explore the fictional backup or catalog. This is an extra check on routes you choose. Keep your ordinary authentication, authorization, CSRF protections and gateway limits. The guard cannot stop traffic outside those routes or prove AI use.
 
+For several workers or servers see [RedisGuard](SHARED.md). The examples and in-memory limits below describe the default SessionGuard.
+
 ## Choose the boundary
 
 Create one SessionGuard per service process. Give it a synchronous lookup that reads an identity your server has **already verified**, including on decoy requests. Return three opaque, stable, non-secret string labels named workspace, account and client. Use a unique internal reference for the authenticated session as client. Do not use an IP, request parameter, email, bearer token, session cookie or a shared placeholder. Allowed characters are ASCII letters, numbers, underscores, dots, colons and hyphens, 1 to 128 characters each.

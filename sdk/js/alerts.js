@@ -38,8 +38,8 @@ export function alerts(service, route, webhook, extraSlots = 0, enabled = false)
   function enqueue(event, body) {
     if (!target) return;
     const canary = event === "paxarc.canary";
-    // PermissionMonitor applies per-group cooldowns and an overall cap.
-    if (!canary && event !== "paxarc.permission_probe") {
+    // Each monitor applies per-group cooldowns and an overall cap.
+    if (!canary && event !== "paxarc.permission_probe" && event !== "paxarc.bulk_access") {
       const now = performance.now();
       if (now < sent.get(event)) return;
       sent.set(event, now + 60000);
@@ -53,10 +53,12 @@ export function alerts(service, route, webhook, extraSlots = 0, enabled = false)
       .catch(() => console.warn("Paxarc webhook delivery failed"))
       .finally(() => { if (canary) priority--; else pending--; });
   }
-  return (event, id, {game, path = route, resource, method, group, actions} = {}, ref) => {
+  return (event, id, {game, path = route, resource, method, group, actions, volume} = {}, ref) => {
     const record = {event, service, path, id, game, resource, method, at: new Date().toISOString()};
     if (event === "paxarc.permission_probe")
       Object.assign(record, {group, actions, count: actions.length, window_seconds: 60});
+    if (event === "paxarc.bulk_access")
+      Object.assign(record, {group, count: volume[0], bytes_sent: volume[1], window_seconds: 60});
     const issued = track?.(record, ref);
     enqueue(event, log(record));
     return issued;

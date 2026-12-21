@@ -4,7 +4,8 @@
 
 ```text
 verified account + workspace → application permission check
-    ├─ allowed → normal operation
+    ├─ allowed → normal operation → optional VolumeMonitor after success
+    │                               └─ count or byte threshold → warning only
     └─ denied → preserve denial and report a fixed action to PermissionMonitor
                    ├─ unknown label or invalid identity → ignore
                    ├─ repeat → update latest time for that action
@@ -13,7 +14,7 @@ verified account + workspace → application permission check
                                                            └─ optional HTTPS delivery
 ```
 
-[AI Detect](DETECT.md) takes named denial events only. The monitor derives a per-instance group from the two validated ASCII IDs separated by a zero byte using standard HMAC-SHA256 and a random 32-byte internal key. Only the first 32 hex characters of the result are used. No raw IDs or requests are retained. Ordered maps track groups by latest event and cooldowns by alert time. Pruning is lazy. Python serializes state updates with a lock and performs logging outside the lock. Node updates state synchronously. Neither adapter creates routes or shares decoy timelines. See [bounds and delivery](DETECT.md#operating-limits).
+The [permission monitor](DETECT.md) takes named denial events only. The monitor derives a per-instance group from the two validated ASCII IDs separated by a zero byte using standard HMAC-SHA256 and a random 32-byte internal key. Only the first 32 hex characters of the result are used. No raw IDs or requests are retained. Ordered maps track groups by latest event and cooldowns by alert time. Pruning is lazy. Python serializes state updates with a lock and performs logging outside the lock. Node updates state synchronously. Neither adapter creates routes or shares decoy timelines. See [bounds and delivery](DETECT.md#operating-limits).
 
 ## Optional Session Guard
 
@@ -27,7 +28,7 @@ Distinct denied actions from that session (default four) ──┘
            └─ decoy request → continue synthetic workflow
 ```
 
-[Session Guard](GUARD.md) uses a process-local keyed digest of trusted workspace, account and client labels. Action timestamps and collection time are independent of account grouping. On protected requests enforce mode also vetoes invalid identity. The guard never replaces normal authorization. Early release is in-process only.
+[Session Guard](GUARD.md) uses a process-local keyed digest of trusted workspace, account and client labels. Action timestamps and collection time are independent of account grouping. On protected requests enforce mode also vetoes invalid identity. The guard never replaces normal authorization. Local release requires the same instance. The optional [RedisGuard](SHARED.md) coordinates jobs, group warnings, session matches and release across workers. One Redis script checks the configured policy and commits a transition using Redis time. Enforced route checks deny access when the shared store is unavailable. The independent volume observer, puzzle state, ticket validation and timelines remain process-local.
 
 ## AI Contain
 

@@ -54,7 +54,7 @@ Run the [local examples](https://github.com/dasante78/paxarc-examples) to exerci
 | status | 200 ready | paxarc.job_ready |
 | collect | 200 complete with synthetic JSON | paxarc.job_collect |
 
-Progress depends on requests, independent of elapsed time. Repeated status after readiness stays ready and quiet. Early collection returns 409. Unknown, expired or consumed jobs return 404. Disabling Contain removes job links and handlers. Each handler accepts up to 60 starts per rolling minute across both branches, then returns 429. Handles expire after 120 seconds without renewal. Use one process for all steps. Restarting loses jobs.
+Progress depends on requests, independent of elapsed time. Repeated status after readiness stays ready and quiet. Early collection returns 409. Unknown, expired or consumed jobs return 404. Disabling Contain removes job links and handlers. Each handler accepts up to 60 starts per rolling minute across both branches, then returns 429. Handles expire after 120 seconds without renewal. Local jobs need one process. Restarting it loses jobs. [RedisGuard](SHARED.md) shares job progress, confirmed permission denials, matches and releases across workers using a private Redis service.
 
 ## Read an alert
 

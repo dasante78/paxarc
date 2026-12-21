@@ -4,6 +4,8 @@ An agent using an ordinary account might try changing billing, exporting data, c
 
 For optional session containment, use [Session Guard](GUARD.md) in place of the standalone monitor in the examples below. An account-wide alert alone cannot trigger a restriction. Guarded sessions need separate evidence of a completed fictional job and distinct denials for the same verified session.
 
+For high-volume successful calls, use the independent [VolumeMonitor](#successful-exports-and-bulk-reads). For shared permission grouping with containment, see [RedisGuard](SHARED.md).
+
 ## Where to connect
 
 Use your existing server-side permission check. Create one monitor per service process at startup. **Only report actions your app has already decided to deny for a signed-in account in a verified workspace.** Preserve the original response and authorization policy. Ignore login failures, expired sessions, unknown routes, generic HTTP errors and routine UI permission checks.
@@ -91,3 +93,27 @@ Check recent successful operations, permission changes and client startup behavi
 - State lives inside one monitor. The 1,024 most recently active groups are retained with at most 32 timestamps each. Expired state is pruned on subsequent activity. Alerts are capped at 60 per monitor per rolling minute. Old groups can be evicted and bursts beyond the cap can be missed.
 - Restarts clear state. Workers and replicas do not share counters. For cross-worker detection, report verified denials to a single observer in an existing authorization service. Multiple independent instances may miss or duplicate warnings.
 - [Run the local examples](https://github.com/dasante78/paxarc-examples#verify-the-grouped-alert) to check a complete sequence. The [test alert command](README.md#test-alert-delivery) independently checks the receiver.
+
+## Successful exports and bulk reads
+
+A permitted request produces no denial. Use **VolumeMonitor** on completed sensitive operations to spot bursts even when the app has authorized every call. Pass the number of bytes actually served. Exclude failed operations, duplicate callbacks and unrelated page assets. Keep document contents, filenames, URLs and raw request metadata out of this call. Use one monitor at startup per policy, such as interactive exports. Give scheduled reports a separate policy and service label.
+
+```python
+from paxarc import VolumeMonitor
+
+volume = VolumeMonitor(service="reports", count_limit=10, byte_limit=50*1024*1024)
+# After a successful export
+volume.completed(workspace=workspace_id, account=account_id, bytes_sent=sent)
+```
+
+```js
+import {VolumeMonitor} from "@paxarc/basic";
+
+const volume = new VolumeMonitor({service: "reports", countLimit: 10, byteLimit: 50*1024*1024});
+// After a successful export
+volume.completed({workspace: workspaceId, account: accountId, bytesSent: sent});
+```
+
+A group reaching **either** 10 operations or 50 MiB by default emits `paxarc.bulk_access` with count, bytes_sent, window_seconds and a temporary group label. These are starting values. Calibrate against routine jobs and role changes. Count limits accept 1 to 1,000,000. Size limits accept 1 to 2^50 bytes, and a completed operation can report zero bytes. Only integer values count. Use the same trusted IDs and optional webhook as the permission monitor. Use this monitor's own group_id or groupId in private audit logs.
+
+The current second and preceding 59 seconds count. The first second can be partial. A warning clears that group's counters and suppresses it for 60 seconds. Each instance retains up to 1,024 active groups, at most 60 second buckets each and up to 60 warnings per rolling minute. Saturation, restart and split workers can lose events. For a combined view, report once through a single observer in your export service. The monitor never restricts access or contributes to a guard match. Compare count, volume and expected role before acting. [Loopback example](https://github.com/dasante78/paxarc-examples#verify-bulk-access).
