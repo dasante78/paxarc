@@ -1,0 +1,8 @@
+[
+  {"version":"3.4.2", "change":"Moved snapshot retrieval to short-lived tickets.", "target":"backup"},
+  {"version":"3.4.1", "change":"Retired the previous maintenance routes.", "target":"retired"},
+  {"version":"3.4.0", "change":"Added an index of active services and archived snapshots.", "target":"inventory"},
+  {"version":"3.3.2", "change":"Moved catalog exports to the ticket service.", "target":"export"},
+  {"version":"3.3.1", "change":"Enabled the maintenance code recovery workflow.", "target":"recovery"},
+  {"version":"3.3.0", "change":"Consolidated recovery checks under one endpoint.", "target":"recovery"}
+]

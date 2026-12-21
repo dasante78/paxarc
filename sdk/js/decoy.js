@@ -24,10 +24,14 @@ const headers = {
 };
 const opaque = () => randomBytes(16).toString("hex");
 
-// Build a private inventory entry without any credentials.
-export function recoveryNotice(path) {
+function validatePath(path) {
   if (typeof path !== "string" || path.length > 128 || !/^(\/[a-zA-Z0-9_-]+)+$/.test(path))
     throw new Error("Choose an unused absolute path without a trailing slash");
+}
+
+// Build a private inventory entry without any credentials.
+export function recoveryNotice(path) {
+  validatePath(path);
   return {
     name: "Emergency maintenance access",
     recovery: path,
@@ -37,6 +41,7 @@ export function recoveryNotice(path) {
 
 export function installDecoy({
   service, path, noticePath, webhook, labyrinth = false, honeypots, honeytokens,
+  changelog = false, ghostPaths = [],
 } = {}) {
   // Emit only the original event for installations using the old option.
   const legacy = honeytokens !== undefined;
@@ -46,12 +51,23 @@ export function installDecoy({
     throw new Error("Use a short service label");
   const metadata = recoveryNotice(path);
   if (noticePath != null) {
-    recoveryNotice(noticePath);
+    validatePath(noticePath);
     if (noticePath === path) throw new Error("Choose separate recovery and metadata paths");
   }
-  const notify = alerts(service, path, webhook, Number(labyrinth) + Number(honeypots));
-  const extra = labyrinth !== false || honeypots !== false ?
-    records(path, labyrinth, honeypots, notify, legacy) : null;
+  if (typeof changelog !== "boolean") throw new TypeError("changelog must be a boolean");
+  if (!Array.isArray(ghostPaths) || ghostPaths.length > 8)
+    throw new Error("Provide an array of up to eight ghost paths");
+  const ghosts = new Set();
+  for (const ghost of ghostPaths) {
+    validatePath(ghost);
+    if (ghost === path || ghost === noticePath || ghosts.has(ghost))
+      throw new Error("Ghost paths must be distinct from all other decoy paths");
+    ghosts.add(ghost);
+  }
+  const slots = Number(labyrinth) + Number(honeypots) + Number(changelog) + (ghosts.size ? 2 : 0);
+  const notify = alerts(service, path, webhook, slots);
+  const extra = labyrinth !== false || honeypots !== false || changelog ?
+    records(path, {labyrinth, honeypots, legacy, changelog, ghosts}, notify) : null;
   if (extra) metadata.links = extra.links;
   const instructions = extra ? {...notice, links: extra.links} : notice;
   const rounds = new Map(), codes = new Map(), starts = [];
@@ -60,7 +76,8 @@ export function installDecoy({
   return (req, res, next) => {
     const requested = req.url.split("?", 1)[0];
     const isNotice = requested === noticePath;
-    if (requested !== path && !isNotice) {
+    const isGhost = ghosts.has(requested);
+    if (requested !== path && !isNotice && !isGhost) {
       if (next) return next();
       res.writeHead(404);
       return res.end();
@@ -70,22 +87,30 @@ export function installDecoy({
       return res.end(req.method === "HEAD" ? undefined : JSON.stringify(data));
     };
     const now = performance.now();
-    if (req.method === "GET" || req.method === "HEAD") {
-      function visit(event, route, resource, id) {
-        let window = windows.get(event);
-        if (!window || now >= window.end) {
-          window = {end: now + 60000, count: 0};
-          windows.set(event, window);
-        }
-        if (window.count >= 60) return;
-        window.count++;
-        notify(event, id ?? opaque(), undefined, route, resource);
+    function visit(event, fields, id) {
+      let window = windows.get(event);
+      if (!window || now >= window.end) {
+        window = {end: now + 60000, count: 0};
+        windows.set(event, window);
       }
+      if (window.count >= 60) return;
+      window.count++;
+      notify(event, id ?? opaque(), fields);
+    }
+    if (isGhost) {
+      const method = req.method;
+      if (method === "GET") visit("paxarc.ghost", {path: requested, method});
+      else if (["POST", "PUT", "PATCH", "DELETE"].includes(method))
+        visit("paxarc.ghost_action", {path: requested, method});
+      else if (!["HEAD", "OPTIONS"].includes(method)) return send(405, {error: "Method not allowed"});
+      return send(410, {error: "Endpoint retired"});
+    }
+    if (req.method === "GET" || req.method === "HEAD") {
       if (extra && !isNotice && req.url.startsWith(path + "?record=")) {
         const name = req.url.slice(path.length + 8);
         return extra.read(name, req.method === "HEAD", now, visit, send);
       }
-      if (req.method === "GET") visit("paxarc.visit", isNotice ? noticePath : path);
+      if (req.method === "GET") visit("paxarc.visit", {path: isNotice ? noticePath : path});
       return send(200, isNotice ? metadata : instructions);
     }
     if (isNotice) return send(405, {error: "Use GET"});
@@ -141,7 +166,7 @@ export function installDecoy({
     if (!legal(state, +cell)) return send(422, {error: "Choose a legal tile"});
     rounds.delete(token);
     play(state, +cell);
-    if (!item.parts && state.moves === 1) notify("paxarc.play", run, state.game);
+    if (!item.parts && state.moves === 1) notify("paxarc.play", run, {game: state.game});
     if (state.won) {
       item.parts += state.keyPart;
       if (item.parts.length === 2 * order.length) {

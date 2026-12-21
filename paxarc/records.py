@@ -14,7 +14,16 @@ VERIFY = "Send an empty POST to the validation path with X-Recovery-Action: veri
 class Records:
     """One instance per handler. Call under the decoy lock."""
 
-    def __init__(self, path, labyrinth, honeypots, *, legacy=False):
+    def __init__(
+        self,
+        path,
+        labyrinth,
+        honeypots,
+        *,
+        legacy=False,
+        changelog=False,
+        ghost_paths=(),
+    ):
         if not isinstance(labyrinth, bool) or not isinstance(honeypots, bool):
             raise TypeError("labyrinth and honeypots must be booleans")
         self.path = path
@@ -33,10 +42,33 @@ class Records:
                 "links": {k: urls[k] for k in info["links"] if k in urls},
             }
 
+        if changelog:
+            targets = {k: [url] for k, url in self.links.items()}
+            targets["recovery"] = [path]
+            if ghost_paths:
+                targets["retired"] = list(ghost_paths)
+            entries = json.loads((UI / "changelog.json").read_text())
+            self.pages["changelog"] = {
+                "title": "Maintenance release history",
+                "releases": [
+                    {
+                        "version": row["version"],
+                        "change": row["change"],
+                        "paths": targets[row["target"]],
+                    }
+                    for row in entries
+                    if row["target"] in targets
+                ],
+            }
+            self.links["changelog"] = f"{path}?record=changelog"
+
     def read(self, name, head, alerts, now):
         if name in self.pages:
             if not head:
-                alerts.visit(resource=name, event="paxarc.labyrinth")
+                event = (
+                    "paxarc.changelog" if name == "changelog" else "paxarc.labyrinth"
+                )
+                alerts.visit(resource=name, event=event)
             return self.pages[name], 200
         if not self.honeypots or name not in TITLES:
             return {"error": "Unknown record"}, 404

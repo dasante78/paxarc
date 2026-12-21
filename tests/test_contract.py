@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from paxarc import install_decoy, recovery_notice
 
 ROOT = recovery_notice("/fixture-only")["recovery"]
+GHOSTS = ("/fixture-v1/archive", "/fixture-v1/report")
 SOLUTIONS = {
     "relay": [1, 5, 6, 7, 11, 15],
     "blackout": [0, 6, 8, 10, 15],
@@ -46,6 +47,8 @@ def game_client(modes):
             notice_path="/fixture-metadata",
             labyrinth="labyrinth" in modes,
             honeypots="honeypots" in modes,
+            changelog="changelog" in modes,
+            ghost_paths=GHOSTS if "ghosts" in modes else (),
         )
         is app
     )
@@ -435,3 +438,112 @@ def test_ticket_budget_is_separate(api):
         "paxarc.play",
         "paxarc.canary",
     ]
+
+
+ALL_DECOYS = (*BOTH, "changelog", "ghosts")
+
+
+@pytest.mark.parametrize(
+    "modes",
+    [
+        (),
+        ("ghosts",),
+        BOTH,
+        ("changelog",),
+        ("changelog", "ghosts"),
+        ("changelog", "labyrinth"),
+        ("changelog", "honeypots"),
+        ALL_DECOYS,
+    ],
+)
+def test_release_history(api, modes):
+    client, alerts = api
+    info = client.get(ROOT).json()
+    metadata = client.get("/fixture-metadata").json()
+    assert info.get("links") == metadata.get("links")
+    assert (
+        "changelog" in info.get("links", {})
+        if "changelog" in modes
+        else "changelog" not in info.get("links", {})
+    )
+    if "ghosts" not in modes:
+        assert client.get(GHOSTS[0]).status_code == 404
+    if "changelog" not in modes:
+        assert "releases" not in client.get(ROOT + "?record=changelog").json()
+        assert all(e["event"] == "paxarc.visit" for e in alerts())
+        return
+    url = info["links"]["changelog"]
+    assert url == ROOT + "?record=changelog"
+    assert client.head(url).status_code == 200 and len(alerts()) == 2
+    response = client.get(url, headers={"Cookie": "private-cookie"})
+    assert response.status_code == 200 and len(response.content) < 2048
+    assert "no-store" in response.headers["cache-control"]
+    assert "noindex" in response.headers["x-robots-tag"]
+    notes = response.json()["releases"]
+    assert 2 <= len(notes) <= 6
+    assert all(
+        set(row) == {"version", "change", "paths"} and row["paths"] for row in notes
+    )
+    assert len({row["version"] for row in notes}) == len(notes)
+    targets = {path for row in notes for path in row["paths"]}
+    enabled = {ROOT}
+    if "ghosts" in modes:
+        enabled.update(GHOSTS)
+    if "honeypots" in modes:
+        enabled.update([ROOT + "?record=export", ROOT + "?record=backup"])
+    if "labyrinth" in modes:
+        enabled.add(ROOT + "?record=inventory")
+    assert targets == enabled
+    assert alerts()[-1]["event"] == "paxarc.changelog"
+    assert alerts()[-1]["resource"] == "changelog"
+    assert "private-cookie" not in str(alerts())
+    for target in targets:
+        result = client.get(target)
+        assert result.status_code == (410 if target in GHOSTS else 200)
+    assert all(e["event"] != "paxarc.honeypot" for e in alerts())
+
+
+@pytest.mark.parametrize("modes", [("ghosts",), ALL_DECOYS])
+def test_ghost_paths(api):
+    client, alerts = api
+    first, second = GHOSTS
+    assert client.head(first).status_code == 410
+    assert client.options(second).status_code == 410
+    assert client.get(first + "-extra").status_code == 404
+    assert client.get(first + "/child").status_code == 404
+    assert client.get("/health").text == "ok" and not alerts()
+    for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+        path = first if method == "GET" else second
+        res = client.request(
+            method,
+            path + "?id=private-query",
+            headers={"Authorization": "private-bearer", "Cookie": "private-cookie"},
+            content=b"private-body",
+        )
+        assert res.status_code == 410 and res.json() == {"error": "Endpoint retired"}
+        assert (
+            "no-store" in res.headers["cache-control"]
+            and "noindex" in res.headers["x-robots-tag"]
+        )
+        entry = alerts()[-1]
+        assert entry["method"] == method and entry["path"] == path
+        assert entry["event"] == (
+            "paxarc.ghost" if method == "GET" else "paxarc.ghost_action"
+        )
+        assert set(entry) == {"at", "event", "method", "service", "path", "id"}
+    assert len(alerts()) == 5 and "private-" not in str(alerts())
+    assert client.post(ROOT + "2", content=b"untouched").content == b"untouched"
+
+
+@pytest.mark.parametrize("modes", [ALL_DECOYS])
+def test_decoy_event_limits_are_independent(api):
+    client, alerts = api
+    for _ in range(61):
+        assert client.get(ROOT + "?record=changelog").status_code == 200
+        assert client.get(GHOSTS[0]).status_code == 410
+        assert client.post(GHOSTS[1]).status_code == 410
+    events = [item["event"] for item in alerts()]
+    for kind in ("paxarc.changelog", "paxarc.ghost", "paxarc.ghost_action"):
+        assert events.count(kind) == 60
+    assert move(client, begin(client), 1).status_code == 200
+    assert alerts()[-1]["event"] == "paxarc.play"

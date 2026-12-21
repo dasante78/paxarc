@@ -38,7 +38,9 @@ class Alerts:
                 raise ValueError("Use an HTTPS webhook without credentials or fragment")
             self.target = url
 
-    def visit(self, path=None, *, resource=None, event="paxarc.visit", run=None):
+    def visit(
+        self, path=None, *, resource=None, event="paxarc.visit", run=None, method=None
+    ):
         now = time.monotonic()
         end, count = self.windows.get(event, (0, 0))
         if now >= end:
@@ -46,9 +48,11 @@ class Alerts:
         if count >= 60:
             return
         self.windows[event] = end, count + 1
-        self.signal(event, run or uuid4().hex, path=path, resource=resource)
+        self.signal(
+            event, run or uuid4().hex, path=path, resource=resource, method=method
+        )
 
-    def signal(self, event, run, game=None, *, path=None, resource=None):
+    def signal(self, event, run, game=None, *, path=None, resource=None, method=None):
         record = {
             "event": event,
             "at": datetime.now(UTC)
@@ -57,6 +61,8 @@ class Alerts:
         }
         if resource is not None:
             record["resource"] = resource
+        if method is not None:
+            record["method"] = method
         if game is not None:
             record["game"] = game
         record.update(service=self.service, path=path or self.path, id=run)

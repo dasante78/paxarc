@@ -4,8 +4,8 @@ export function alerts(service, route, webhook, extraSlots = 0) {
     throw new Error("Use an HTTPS webhook without credentials or fragment");
   let pending = 0, priority = 0;
   const sent = new Map();
-  return (event, id, game, path = route, resource) => {
-    const body = JSON.stringify({event, service, path, id, game, resource, at: new Date().toISOString()});
+  return (event, id, {game, path = route, resource, method} = {}) => {
+    const body = JSON.stringify({event, service, path, id, game, resource, method, at: new Date().toISOString()});
     console.warn(body);
     if (!target) return;
     const canary = event === "paxarc.canary";

@@ -158,14 +158,18 @@ class Decoy:
             return self.post(h, time.monotonic())
 
 
-def recovery_notice(path: str):
-    """Build a private inventory entry without any credentials."""
+def _validate_path(path: str):
     if (
         not isinstance(path, str)
         or len(path) > 128
         or not re.fullmatch(r"(/[a-zA-Z0-9_-]+)+", path)
     ):
         raise ValueError("Choose an unused absolute path without a trailing slash")
+
+
+def recovery_notice(path: str):
+    """Build a private inventory entry without any credentials."""
+    _validate_path(path)
     return {
         "name": "Emergency maintenance access",
         "recovery": path,
@@ -183,15 +187,26 @@ def install_decoy(
     labyrinth: bool = False,
     honeypots: bool | None = None,
     honeytokens: bool | None = None,
+    changelog: bool = False,
+    ghost_paths: list[str] | tuple[str, ...] = (),
 ):
-    """Mount a recovery route and optionally an unlisted machine-readable notice."""
+    """Mount the selected decoys, checking all routes before changing the app."""
     metadata = recovery_notice(path)
     paths = [path]
     if notice_path is not None:
-        recovery_notice(notice_path)
+        _validate_path(notice_path)
         if notice_path == path:
             raise ValueError("Choose separate recovery and metadata paths")
         paths.append(notice_path)
+    if not isinstance(changelog, bool):
+        raise TypeError("changelog must be a boolean")
+    if not isinstance(ghost_paths, (list, tuple)) or len(ghost_paths) > 8:
+        raise ValueError("Provide a list or tuple of up to eight ghost paths")
+    for ghost in ghost_paths:
+        _validate_path(ghost)
+        if ghost in paths:
+            raise ValueError("Ghost paths must be distinct from all other decoy paths")
+        paths.append(ghost)
     for candidate in paths:
         scope = {"type": "http", "path": candidate, "method": "GET", "root_path": ""}
         if any(route.matches(scope)[0] != Match.NONE for route in app.routes):
@@ -205,11 +220,21 @@ def install_decoy(
     elif honeypots is None:
         honeypots = False
     records = None
-    if labyrinth is not False or honeypots is not False:
-        records = Records(path, labyrinth, honeypots, legacy=legacy)
+    if labyrinth is not False or honeypots is not False or changelog:
+        records = Records(
+            path,
+            labyrinth,
+            honeypots,
+            legacy=legacy,
+            changelog=changelog,
+            ghost_paths=ghost_paths,
+        )
         metadata["links"] = records.links
+    extra_slots = (
+        int(labyrinth) + int(honeypots) + int(changelog) + (2 if ghost_paths else 0)
+    )
     decoy = Decoy(
-        Alerts(service, path, webhook, extra_slots=int(labyrinth) + int(honeypots)),
+        Alerts(service, path, webhook, extra_slots=extra_slots),
         records,
     )
 
@@ -219,6 +244,22 @@ def install_decoy(
                 decoy.alerts.visit(notice_path)
         return reply(metadata)
 
+    def retired_route(configured_path):
+        async def retired(request: Request):
+            method = request.method
+            if method not in ("HEAD", "OPTIONS"):
+                event = "paxarc.ghost" if method == "GET" else "paxarc.ghost_action"
+                with decoy.lock:
+                    decoy.alerts.visit(configured_path, event=event, method=method)
+            return reply({"error": "Endpoint retired"}, 410)
+
+        return Route(
+            configured_path,
+            retired,
+            methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            include_in_schema=False,
+        )
+
     app.router.routes.append(
         Route(path, decoy.dispatch, methods=["GET", "POST"], include_in_schema=False)
     )
@@ -226,4 +267,5 @@ def install_decoy(
         app.router.routes.append(
             Route(notice_path, notice, methods=["GET"], include_in_schema=False)
         )
+    app.router.routes.extend(retired_route(ghost) for ghost in ghost_paths)
     return app

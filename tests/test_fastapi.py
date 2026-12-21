@@ -132,3 +132,39 @@ def test_legacy_option_preserves_alert_rules(caplog):
             assert client.post(ROOT, headers=headers).status_code == 403
     assert caplog.text.count("paxarc.honeytoken") == 1
     assert "paxarc.honeypot" not in caplog.text and ticket not in caplog.text
+
+
+def test_ghost_paths_are_checked_before_registration():
+    app = FastAPI()
+    app.post("/live/{item}")(lambda item: item)
+    previous = list(app.routes)
+    for paths in (
+        "/text",
+        [ROOT],
+        ["/notice"],
+        ["/ok", "/ok"],
+        ["/valid", "/live/report"],
+        ["/wild/*"],
+        ["/a/"],
+        ["//host"],
+        ["/a?x"],
+        [f"/g{i}" for i in range(9)],
+    ):
+        with pytest.raises(ValueError):
+            install_decoy(
+                app,
+                path=ROOT,
+                service="fixture",
+                notice_path="/notice",
+                ghost_paths=paths,
+            )
+        assert app.routes == previous
+    with pytest.raises(TypeError):
+        install(changelog="false")
+    install_decoy(
+        app, path=ROOT, service="fixture", ghost_paths=[f"/g{i}" for i in range(8)]
+    )
+    assert set(app.openapi()["paths"]) == {"/live/{item}"}
+    with TestClient(app) as client:
+        assert client.post("/live/report").json() == "report"
+        assert client.get("/g7").status_code == 410

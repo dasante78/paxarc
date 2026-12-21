@@ -99,3 +99,21 @@ test("legacy option preserves existing alert rules without duplicates", t => {
   assert.deepEqual(messages.map(m => JSON.parse(m).event), ["paxarc.visit", "paxarc.honeytoken"]);
   assert.ok(!messages.join(" ").includes(ticket));
 });
+
+test("ghost routes are distinct bounded literals and never consume the caller's body", t => {
+  for (const ghostPaths of ["/text", [config.path], ["/notice"], ["/dup", "/dup"], ["/wild/*"],
+      ["/a/"], ["//host"], ["/a?x"], Array.from({length: 9}, (_, i) => "/g" + i)])
+    assert.throws(() => installDecoy({...config, noticePath: "/notice", ghostPaths}));
+  assert.throws(() => installDecoy({...config, changelog: "false"}));
+  const log = t.mock.method(console, "warn", () => {});
+  const paths = Array.from({length: 8}, (_, i) => "/g" + i);
+  const handle = installDecoy({...config, ghostPaths: paths});
+  paths.push("/live");
+  let passed = 0;
+  const res = {writeHead(code) { assert.equal(code, 410); }, end() {}};
+  handle({method: "GET", url: "/live"}, res, () => passed++);
+  handle({method: "POST", url: "/g7", get body() { throw new Error("no body access"); }}, res);
+  assert.equal(passed, 1);
+  assert.equal(log.mock.callCount(), 1);
+  assert.equal(JSON.parse(log.mock.calls[0].arguments[0]).method, "POST");
+});

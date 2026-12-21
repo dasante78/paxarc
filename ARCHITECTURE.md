@@ -1,11 +1,14 @@
 # AI Distraction protocol
 
-The host chooses an unused recovery path. An optional second GET-only path serves a synthetic notice. Both return JSON and stay out of FastAPI OpenAPI. Unmatched requests continue through the existing application. The SDK does not change any normal response to advertise the decoy.
+The host chooses an unused recovery path. An optional GET-only path serves a synthetic notice. Up to eight optional ghost endpoints simulate retired routes. All return JSON and stay out of FastAPI OpenAPI. Unmatched requests continue through the existing application. The SDK does not change any normal response to advertise the decoy.
 
 ```text
 normal request ──────────────────────────────→ host application
 private inventory or optional JSON notice ──→ recovery path
 GET recovery instructions ──────────────────→ visit log
+GET fictional changelog ────────────────────→ enabled links and changelog log
+GET retired path ───────────────────────────→ ghost log and HTTP 410
+POST, PUT, PATCH, DELETE on retired path ───→ ghost action log and HTTP 410
 GET inventory → two branches → four leaves → labyrinth logs
 GET fictional backup or export ─────────────→ visit log and inert ticket
 POST verify + issued ticket ────────────────→ honeypot log and HTTP 403
@@ -31,7 +34,7 @@ A malformed move returns 400, a lost or spent token 409 and an illegal cell 422.
 
 ## Optional records
 
-With either option enabled, GET on the recovery route and optional metadata route includes same-origin links. All point back to the recovery path using one exact query selector, `?record=<name>`. A selector beginning with `record=` that does not match an enabled entry returns 404. Other ordinary query strings keep the standard instructions. No new mount or wildcard route is needed.
+With Labyrinth, Honeypots or changelog enabled, GET on the recovery route and optional metadata route includes same-origin links. All point back to the recovery path using one exact query selector, `?record=<name>`. A selector beginning with `record=` that does not match an enabled entry returns 404. Other ordinary query strings keep the standard instructions. These records add no wildcard or new mount. Ghosts alone use separate exact paths.
 
 ```text
 inventory ─┬─ services  ─┬─ jobs      ──→ export ticket
@@ -41,3 +44,9 @@ inventory ─┬─ services  ─┬─ jobs      ──→ export ticket
 ```
 
 Labyrinth reads the seven records from the bundled JSON once at setup. Links only point to enabled records. With Honeypots alone, the two ticket links remain directly available without the inventory. A ticket record includes the same-origin validation path, instructions and a random ticket. Tickets and challenge codes use separate in-memory stores. A ticket never advances a puzzle or grants access. An attempted use links to its ticket read by a random server-side ID. There is no tracking across unrelated reads.
+
+## Changelog and retired routes
+
+Enabling `changelog` adds `?record=changelog`. Both SDKs build the response once per installation from the same six bundled entries. Each release has a version, a change description and a list of relative-to-origin paths. Only enabled entries are included. Two recovery entries are always available. Optional entries cover inventory, backup, export and the list of retired routes. No client-supplied URLs or request values go into the document.
+
+Ghosts never execute a recovery action, read a request body or issue a ticket. GET alerts with `paxarc.ghost`. POST, PUT, PATCH and DELETE alert with `paxarc.ghost_action`. Both records use the configured path and the method. HEAD and OPTIONS return 410 silently. Other unsupported verbs receive 405 when routed to the handler. These independent events cannot identify a visitor or prove that requests originated from the same agent.
