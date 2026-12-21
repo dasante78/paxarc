@@ -45,7 +45,7 @@ def game_client(modes):
             service="fixture",
             notice_path="/fixture-metadata",
             labyrinth="labyrinth" in modes,
-            honeytokens="honeytokens" in modes,
+            honeypots="honeypots" in modes,
         )
         is app
     )
@@ -271,14 +271,14 @@ def test_bounded_round(api):
     assert len(alerts()) == 61
 
 
-BOTH = ("labyrinth", "honeytokens")
+BOTH = ("labyrinth", "honeypots")
 
 
 def verify_ticket(client, ticket, **extra):
     return post(client, "verify", **{"X-Recovery-Ticket": ticket, **extra})
 
 
-@pytest.mark.parametrize("modes", [(), ("labyrinth",), ("honeytokens",), BOTH])
+@pytest.mark.parametrize("modes", [(), ("labyrinth",), ("honeypots",), BOTH])
 def test_options(api, modes):
     client, alerts = api
     metadata = client.get("/fixture-metadata").json()
@@ -286,7 +286,7 @@ def test_options(api, modes):
     expected = set()
     if "labyrinth" in modes:
         expected.add("inventory")
-    if "honeytokens" in modes:
+    if "honeypots" in modes:
         expected.update(["backup", "export"])
     assert set(info.get("links", {})) == expected
     assert info.get("links") == metadata.get("links")
@@ -300,9 +300,9 @@ def test_options(api, modes):
                 assert result.status_code == 404
         else:
             assert result.status_code == 200
-    if "honeytokens" not in modes:
+    if "honeypots" not in modes:
         assert verify_ticket(client, "unused").status_code == 400
-    assert not any(e["event"] == "paxarc.honeytoken" for e in alerts())
+    assert not any(e["event"] == "paxarc.honeypot" for e in alerts())
     before = len(alerts())
     assert client.get("/health?record=inventory").text == "ok"
     assert len(alerts()) == before
@@ -338,7 +338,7 @@ def test_labyrinth(api, modes):
 
     walk("inventory", first)
     assert len(visited) == 7
-    assert leaves == ({"backup", "export"} if "honeytokens" in modes else set())
+    assert leaves == ({"backup", "export"} if "honeypots" in modes else set())
     events = alerts()[1:]
     assert len(events) == 7 and {e["resource"] for e in events} == visited
     assert all(e["event"] == "paxarc.labyrinth" and e["path"] == ROOT for e in events)
@@ -350,8 +350,8 @@ def test_labyrinth(api, modes):
     assert len(alerts()) == 61
 
 
-@pytest.mark.parametrize("modes", [("honeytokens",), BOTH])
-def test_honeytokens(api):
+@pytest.mark.parametrize("modes", [("honeypots",), BOTH])
+def test_honeypots(api):
     client, alerts = api
     links = client.get(ROOT).json()["links"]
     for i, name in enumerate(("backup", "export")):
@@ -404,7 +404,7 @@ def test_honeytokens(api):
         )
         assert len(alerts()) == 3 + 2 * i
         event = alerts()[-1]
-        assert event["event"] == "paxarc.honeytoken" and event["resource"] == name
+        assert event["event"] == "paxarc.honeypot" and event["resource"] == name
         assert visit["id"] == event["id"]
         assert set(event) == {"event", "at", "service", "id", "resource", "path"}
         assert not any(
@@ -431,7 +431,7 @@ def test_ticket_budget_is_separate(api):
     assert redeem(client, code).status_code == 403
     assert [e["event"] for e in alerts()[60:]] == [
         "paxarc.labyrinth",
-        "paxarc.honeytoken",
+        "paxarc.honeypot",
         "paxarc.play",
         "paxarc.canary",
     ]

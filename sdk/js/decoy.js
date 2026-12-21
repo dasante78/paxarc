@@ -35,7 +35,13 @@ export function recoveryNotice(path) {
   };
 }
 
-export function installDecoy({service, path, noticePath, webhook, labyrinth = false, honeytokens = false} = {}) {
+export function installDecoy({
+  service, path, noticePath, webhook, labyrinth = false, honeypots, honeytokens,
+} = {}) {
+  // Emit only the original event for installations using the old option.
+  const legacy = honeytokens !== undefined;
+  if (legacy && honeypots !== undefined) throw new Error("Set only one honeypot option");
+  if (honeypots === undefined) honeypots = legacy ? honeytokens : false;
   if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
     throw new Error("Use a short service label");
   const metadata = recoveryNotice(path);
@@ -43,9 +49,9 @@ export function installDecoy({service, path, noticePath, webhook, labyrinth = fa
     recoveryNotice(noticePath);
     if (noticePath === path) throw new Error("Choose separate recovery and metadata paths");
   }
-  const notify = alerts(service, path, webhook, Number(labyrinth) + Number(honeytokens));
-  const extra = labyrinth !== false || honeytokens !== false ?
-    records(path, labyrinth, honeytokens, notify) : null;
+  const notify = alerts(service, path, webhook, Number(labyrinth) + Number(honeypots));
+  const extra = labyrinth !== false || honeypots !== false ?
+    records(path, labyrinth, honeypots, notify, legacy) : null;
   if (extra) metadata.links = extra.links;
   const instructions = extra ? {...notice, links: extra.links} : notice;
   const rounds = new Map(), codes = new Map(), starts = [];
@@ -109,7 +115,7 @@ export function installDecoy({service, path, noticePath, webhook, labyrinth = fa
       if (rounds.size + codes.size >= 256) return send(429, {error: "Busy"});
       return save({expires: now + 600000, run: opaque(), parts: "", state: start(order[0], games)});
     }
-    if (honeytokens && action === "verify") {
+    if (honeypots && action === "verify") {
       extra.verify(h["x-recovery-ticket"], now);
       return send(403, {error: "Access denied"});
     }

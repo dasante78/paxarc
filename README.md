@@ -2,13 +2,15 @@
 
 Add a decoy to an existing FastAPI or Node service. An agent exploring machine endpoints can find an emergency maintenance notice. Following it leads to eight small server-side puzzles that promise an access code. The first move alerts you while the challenge is still in progress. Submitting the issued code triggers a separate warning and always gets **403 Access denied**.
 
-Optional **AI Labyrinth** and **AI Honeytokens** give an agent two other ways to interact without playing a game. Both use the same decoy handler, logging and webhook. No additional packages, database or model calls.
+Optional **AI Labyrinth** and **AI Honeypots** give an agent two other ways to interact without playing a game. Both use the same decoy handler, logging and webhook. No additional packages, database or model calls.
 
 Normal pages, navigation and API responses stay unchanged. No browser game, public link, model calls or hosted Paxarc account. Free forever under Apache 2.0. You run the service and pay for your own infrastructure.
 
 ## Install
 
 Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. This is a pre-release for a single process or a route pinned to one instance.
+
+**Upgrading from 0.5 alpha 1.** The backup and export feature is now called AI Honeypots. New installs use `honeypots` or `PAXARC_HONEYPOTS` and emit `paxarc.honeypot`. The old `honeytokens` option or `PAXARC_HONEYTOKENS` still emits `paxarc.honeytoken` for existing alert rules. To migrate, accept both event names in your receiver first, switch to the new setting and verify one alert. Supply only one setting per service. There is no duplicate notification.
 
 **Upgrading from 0.4.** Both new features default to off. Install 0.5, enable either flag or both and restart the service. Existing challenge clients can keep using the same path.
 
@@ -36,7 +38,7 @@ install_decoy(
     service="orders-api",
     path=os.environ["PAXARC_PATH"],
     labyrinth=True,
-    honeytokens=True,
+    honeypots=True,
     notice_path=os.getenv("PAXARC_NOTICE_PATH"),
     webhook=os.getenv("PAXARC_WEBHOOK") or None,
 )
@@ -53,7 +55,7 @@ app.use(installDecoy({
   service: "orders-api",
   path: process.env.PAXARC_PATH,
   labyrinth: true,
-  honeytokens: true,
+  honeypots: true,
   noticePath: process.env.PAXARC_NOTICE_PATH,
   webhook: process.env.PAXARC_WEBHOOK || undefined,
 }));
@@ -63,10 +65,10 @@ For plain Node, pass the returned handler `(req, res, next)` with your normal ha
 
 ## Optional decoys
 
-The snippets enable both options. Omit a flag to disable it. For the standalone server, set `PAXARC_LABYRINTH=1` and/or `PAXARC_HONEYTOKENS=1`. Preserve the query string and recovery headers at the proxy.
+The snippets enable both options. Omit a flag to disable it. For the standalone server, set `PAXARC_LABYRINTH=1` and/or `PAXARC_HONEYPOTS=1`. Preserve the query string and recovery headers at the proxy.
 
 - **AI Labyrinth** adds a read-only inventory of seven linked JSON records. The longest path through the inventory is three reads. All services, jobs and snapshots are fictional. There are no loops, scans, remote lookups or per-visitor sessions.
-- **AI Honeytokens** adds two fictional resources, a backup and an export. Each read offers a fresh, two-minute ticket. Only an attempt to validate a ticket this process issued triggers a honeytoken warning. Every validation returns 403. No actual backup, export or account is touched.
+- **AI Honeypots** provides two fictional resources, a backup and an export. Each read offers a fresh, two-minute ticket. Only an attempt to validate a ticket this process issued triggers a honeypot warning. Every validation returns 403. No actual backup, export or account is touched.
 - **Together**, the inventory branches end at the backup and export records. Both tickets are also reachable directly, so an agent can engage without completing any puzzles.
 
 GET on the recovery path or optional notice path returns a `links` object with the enabled entries. For private discovery, store the recovery notice as before and follow its recovery path to see those links. You can also place one of those same-origin links in an isolated machine inventory. Never put the issued ticket in a URL. See [protocol and limits](ARCHITECTURE.md).
@@ -79,13 +81,13 @@ By default the SDK emits JSON warnings on the Python `paxarc` logger or Node std
 | --- | --- | --- |
 | `paxarc.visit` | GET on either decoy path | Review as low confidence. A scanner or link preview can do this. |
 | `paxarc.labyrinth` | Read of a fictional inventory record | Review the resource names for unexpected exploration. |
-| `paxarc.honeytoken` | First validation of a live backup or export ticket | Investigate attempted use. Match the ID to its visit when available. |
+| `paxarc.honeypot` | First validation of a live backup or export ticket | Investigate attempted use. Match the ID to its visit when available. |
 | `paxarc.play` | First legal move in a run | Check recent activity on that service while the challenge continues. |
 | `paxarc.canary` | First submission of an unexpired code that this instance issued | Investigate promptly. Compare the time and path to your gateway and authorization logs. |
 
 Records include UTC `at`, `event`, the configured `service` and `path`, and a random `id`. A play includes `game`. Play and canary share a run ID. Inventory reads and ticket events include a fixed `resource` name. A ticket visit and its attempted use share an ID. Other reads have independent IDs. The SDK omits addresses, cookies, credentials, queries, request bodies, tokens and submitted codes. Keep logs and the receiver private.
 
-Visit, labyrinth, play and honeytoken webhooks are limited separately to one per minute per instance. Local logs retain each recognized first ticket use. Canary delivery has a separate slot. Delivery is best effort. Use a durable log collector for paging. Confirm delivery in staging, including the receiver response, before relying on notifications.
+Visit, labyrinth, play and honeypot webhooks are limited separately to one per minute per instance. Local logs retain each recognized first ticket use. Canary delivery has a separate slot. Delivery is best effort. Use a durable log collector for paging. Confirm delivery in staging, including the receiver response, before relying on notifications.
 
 ## Verify before rollout
 

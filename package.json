@@ -1,7 +1,7 @@
 {
   "name": "@paxarc/basic",
-  "version": "0.5.0-alpha.1",
-  "description": "AI Distraction for JavaScript. Server-side puzzles, a lightweight labyrinth and honeytokens.",
+  "version": "0.5.0-alpha.2",
+  "description": "AI Distraction for JavaScript. Server-side puzzles, a lightweight labyrinth and honeypots.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": "./sdk/js/index.js",

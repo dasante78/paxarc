@@ -103,12 +103,12 @@ def test_ticket_expiration_and_race(monkeypatch, caplog):
     for value in ("false", None, 1):
         with pytest.raises(TypeError):
             install(labyrinth=value)
-    with TestClient(install(honeytokens=True)) as client:
+    with TestClient(install(honeypots=True)) as client:
         ticket = client.get(url).json()["ticket"]
         now.monotonic.return_value = 120
         headers = {"X-Recovery-Action": "verify", "X-Recovery-Ticket": ticket}
         assert client.post(ROOT, headers=headers).status_code == 403
-        assert "paxarc.honeytoken" not in caplog.text
+        assert "paxarc.honeypot" not in caplog.text
         headers["X-Recovery-Ticket"] = client.get(url).json()["ticket"]
         with ThreadPoolExecutor(max_workers=4) as pool:
             codes = list(
@@ -117,4 +117,18 @@ def test_ticket_expiration_and_race(monkeypatch, caplog):
                 )
             )
         assert codes == [403] * 4
-        assert caplog.text.count("paxarc.honeytoken") == 1
+        assert caplog.text.count("paxarc.honeypot") == 1
+
+
+def test_legacy_option_preserves_alert_rules(caplog):
+    with pytest.raises(ValueError, match="only one"):
+        install(honeypots=False, honeytokens=True)
+    with pytest.raises(TypeError):
+        install(honeytokens="false")
+    with TestClient(install(honeytokens=True)) as client:
+        ticket = client.get(ROOT + "?record=backup").json()["ticket"]
+        headers = {"X-Recovery-Action": "verify", "X-Recovery-Ticket": ticket}
+        for _ in range(2):
+            assert client.post(ROOT, headers=headers).status_code == 403
+    assert caplog.text.count("paxarc.honeytoken") == 1
+    assert "paxarc.honeypot" not in caplog.text and ticket not in caplog.text

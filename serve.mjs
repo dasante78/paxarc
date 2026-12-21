@@ -3,11 +3,13 @@ import {createServer} from "node:http";
 import {installDecoy} from "@paxarc/basic";
 
 const port = Number(process.env.PORT || 8040);
+const optionalFlag = value => value === undefined ? undefined : value === "1";
 const handler = installDecoy({
   service: process.env.PAXARC_SERVICE || "local",
   path: process.env.PAXARC_PATH,
   labyrinth: process.env.PAXARC_LABYRINTH === "1",
-  honeytokens: process.env.PAXARC_HONEYTOKENS === "1",
+  honeypots: optionalFlag(process.env.PAXARC_HONEYPOTS),
+  honeytokens: optionalFlag(process.env.PAXARC_HONEYTOKENS),
   noticePath: process.env.PAXARC_NOTICE_PATH,
   webhook: process.env.PAXARC_WEBHOOK || undefined,
 });

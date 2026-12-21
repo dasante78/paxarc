@@ -29,10 +29,10 @@ These counts test implementation behavior only. They give no estimate of engagem
 ## Check the optional paths
 
 ```sh
-python -m pytest -q tests/test_contract.py -k 'options or labyrinth or honeytokens or ticket_budget'
+python -m pytest -q tests/test_contract.py -k 'options or labyrinth or honeypots or ticket_budget'
 ```
 
-The fixtures enable neither, each or both options. They visit all seven synthetic records in at most three levels, assert that HEAD stays quiet and verify that only enabled links are present. A ticket read is a visit. An attempt to use an issued ticket triggers one honeytoken log. Unknown and repeated values get the same denial without another warning. The tests also fill the ticket allowance, then complete all eight puzzles successfully. The full test suite checks expiry with a simulated clock. These are functional checks using synthetic data.
+The fixtures enable neither, each or both options. They visit all seven synthetic records in at most three levels, assert that HEAD stays quiet and verify that only enabled links are present. A ticket read is a visit. An attempt to use an issued ticket triggers one honeypot log. Unknown and repeated values get the same denial without another warning. The tests also fill the ticket allowance, then complete all eight puzzles successfully. The full test suite checks expiry with a simulated clock. These are functional checks using synthetic data.
 
 ## Separate behavioral experiment
 

@@ -5,7 +5,7 @@ const {recovery: path} = recoveryNotice("/fixture-only");
 const decoy = installDecoy({
   path, noticePath: "/fixture-metadata", service: "fixture",
   labyrinth: process.argv.includes("labyrinth"),
-  honeytokens: process.argv.includes("honeytokens"),
+  honeypots: process.argv.includes("honeypots"),
 });
 const server = createServer((req, res) => decoy(req, res, () => {
   if (req.url.split("?", 1)[0] === "/health") res.writeHead(200).end("ok");

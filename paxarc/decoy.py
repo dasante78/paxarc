@@ -112,7 +112,7 @@ class Decoy:
             return self.move(
                 h.get("x-recovery-round", ""), h.get("x-recovery-cell", ""), now
             )
-        if action == "verify" and self.records and self.records.honeytokens:
+        if action == "verify" and self.records and self.records.honeypots:
             self.records.verify(h.get("x-recovery-ticket", ""), self.alerts, now)
             return reply({"error": "Access denied"}, 403)
         if action == "redeem":
@@ -181,7 +181,8 @@ def install_decoy(
     webhook: str | None = None,
     notice_path: str | None = None,
     labyrinth: bool = False,
-    honeytokens: bool = False,
+    honeypots: bool | None = None,
+    honeytokens: bool | None = None,
 ):
     """Mount a recovery route and optionally an unlisted machine-readable notice."""
     metadata = recovery_notice(path)
@@ -195,12 +196,20 @@ def install_decoy(
         scope = {"type": "http", "path": candidate, "method": "GET", "root_path": ""}
         if any(route.matches(scope)[0] != Match.NONE for route in app.routes):
             raise ValueError("Decoy path already in use")
+    # Keep the old event name for existing log and webhook filters.
+    if honeytokens is not None and honeypots is not None:
+        raise ValueError("Set only one honeypot option")
+    legacy = honeytokens is not None
+    if legacy:
+        honeypots = honeytokens
+    elif honeypots is None:
+        honeypots = False
     records = None
-    if labyrinth is not False or honeytokens is not False:
-        records = Records(path, labyrinth, honeytokens)
+    if labyrinth is not False or honeypots is not False:
+        records = Records(path, labyrinth, honeypots, legacy=legacy)
         metadata["links"] = records.links
     decoy = Decoy(
-        Alerts(service, path, webhook, extra_slots=int(labyrinth) + int(honeytokens)),
+        Alerts(service, path, webhook, extra_slots=int(labyrinth) + int(honeypots)),
         records,
     )
 

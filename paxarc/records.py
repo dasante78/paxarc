@@ -14,16 +14,17 @@ VERIFY = "Send an empty POST to the validation path with X-Recovery-Action: veri
 class Records:
     """One instance per handler. Call under the decoy lock."""
 
-    def __init__(self, path, labyrinth, honeytokens):
-        if not isinstance(labyrinth, bool) or not isinstance(honeytokens, bool):
-            raise TypeError("labyrinth and honeytokens must be booleans")
+    def __init__(self, path, labyrinth, honeypots, *, legacy=False):
+        if not isinstance(labyrinth, bool) or not isinstance(honeypots, bool):
+            raise TypeError("labyrinth and honeypots must be booleans")
         self.path = path
         self.pages = {}
         self.tickets = {}
         self.issues = deque()
-        self.honeytokens = honeytokens
+        self.honeypots = honeypots
+        self.event = "paxarc.honeytoken" if legacy else "paxarc.honeypot"
         catalog = json.loads((UI / "records.json").read_text()) if labyrinth else {}
-        names = [*catalog, *(TITLES if honeytokens else ())]
+        names = [*catalog, *(TITLES if honeypots else ())]
         urls = {name: f"{path}?record={name}" for name in names}
         self.links = {k: urls[k] for k in ("inventory", *TITLES) if k in urls}
         for name, info in catalog.items():
@@ -37,7 +38,7 @@ class Records:
             if not head:
                 alerts.visit(resource=name, event="paxarc.labyrinth")
             return self.pages[name], 200
-        if not self.honeytokens or name not in TITLES:
+        if not self.honeypots or name not in TITLES:
             return {"error": "Unknown record"}, 404
         if head:
             return {}, 200
@@ -66,4 +67,4 @@ class Records:
     def verify(self, ticket, alerts, now):
         entry = self.tickets.pop(ticket, None) if len(ticket) == 35 else None
         if entry and entry[0] > now:
-            alerts.signal("paxarc.honeytoken", entry[1], resource=entry[2])
+            alerts.signal(self.event, entry[1], resource=entry[2])

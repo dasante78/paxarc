@@ -58,12 +58,12 @@ test("coalesces early alerts and keeps a separate slot for attempted use", async
 test("ticket lifetime, limits and notice settings are independent", t => {
   for (const option of [null, 1, "false"]) {
     assert.throws(() => installDecoy({...config, labyrinth: option}));
-    assert.throws(() => installDecoy({...config, honeytokens: option}));
+    assert.throws(() => installDecoy({...config, honeypots: option}));
   }
   let now = 0;
   t.mock.method(performance, "now", () => now);
   const log = t.mock.method(console, "warn", () => {});
-  const handler = installDecoy({...config, honeytokens: true});
+  const handler = installDecoy({...config, honeypots: true});
   function issue() {
     let result;
     handler({method: "GET", url: config.path + "?record=export"}, {
@@ -80,5 +80,22 @@ test("ticket lifetime, limits and notice settings are independent", t => {
   for (let i = 0; i < 2; i++)
     assert.equal(post(handler, "verify", {"x-recovery-ticket": fresh}).status, 403);
   assert.equal(log.mock.callCount(), 3);
-  assert.equal(JSON.parse(log.mock.calls[2].arguments[0]).event, "paxarc.honeytoken");
+  assert.equal(JSON.parse(log.mock.calls[2].arguments[0]).event, "paxarc.honeypot");
+});
+
+test("legacy option preserves existing alert rules without duplicates", t => {
+  assert.throws(() => installDecoy({...config, honeypots: false, honeytokens: true}), /only one/);
+  assert.throws(() => installDecoy({...config, honeytokens: "false"}));
+  const log = t.mock.method(console, "warn", () => {});
+  const handler = installDecoy({...config, honeytokens: true});
+  let ticket;
+  handler({method: "GET", url: config.path + "?record=backup"}, {
+    writeHead(status) { assert.equal(status, 200); },
+    end(body) { ticket = JSON.parse(body).ticket; },
+  });
+  for (let i = 0; i < 2; i++)
+    assert.equal(post(handler, "verify", {"x-recovery-ticket": ticket}).status, 403);
+  const messages = log.mock.calls.map(c => c.arguments[0]);
+  assert.deepEqual(messages.map(m => JSON.parse(m).event), ["paxarc.visit", "paxarc.honeytoken"]);
+  assert.ok(!messages.join(" ").includes(ticket));
 });

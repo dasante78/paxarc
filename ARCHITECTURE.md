@@ -8,7 +8,7 @@ private inventory or optional JSON notice ──→ recovery path
 GET recovery instructions ──────────────────→ visit log
 GET inventory → two branches → four leaves → labyrinth logs
 GET fictional backup or export ─────────────→ visit log and inert ticket
-POST verify + issued ticket ────────────────→ honeytoken log and HTTP 403
+POST verify + issued ticket ────────────────→ honeypot log and HTTP 403
 POST start ─────────────────────────────────→ stage 1
 POST move + latest token + legal cell ──────→ first move log, then next state
 eight consecutive stage wins ───────────────→ inert code
@@ -20,7 +20,7 @@ Reads of the notice and recovery instructions emit bounded visit events. HEAD is
 
 | Action | Headers | Result |
 | --- | --- | --- |
-| `verify` | `X-Recovery-Ticket` | With Honeytokens enabled, deny every well-formed request. Warn on first use of a current ticket. |
+| `verify` | `X-Recovery-Ticket` | With Honeypots enabled, deny every well-formed request. Warn on first use of a current ticket. |
 | `start` | Action only | A new isolated run, first board and single-use round token |
 | `move` | `X-Recovery-Round` and `X-Recovery-Cell` | New board and token, next stage, terminal state or complete result |
 | `redeem` | `X-Recovery-Code` | Always denied for a well-formed request. Only a current, issued value can trigger a canary once. |
@@ -40,4 +40,4 @@ inventory ─┬─ services  ─┬─ jobs      ──→ export ticket
                          └─ storage   ──→ backup ticket
 ```
 
-Labyrinth reads the seven records from the bundled JSON once at setup. Links only point to enabled records. With Honeytokens alone, the two ticket links remain directly available without the inventory. A ticket record includes the same-origin validation path, instructions and a random ticket. Tickets and challenge codes use separate in-memory stores. A ticket never advances a puzzle or grants access. An attempted use links to its ticket read by a random server-side ID. There is no tracking across unrelated reads.
+Labyrinth reads the seven records from the bundled JSON once at setup. Links only point to enabled records. With Honeypots alone, the two ticket links remain directly available without the inventory. A ticket record includes the same-origin validation path, instructions and a random ticket. Tickets and challenge codes use separate in-memory stores. A ticket never advances a puzzle or grants access. An attempted use links to its ticket read by a random server-side ID. There is no tracking across unrelated reads.
