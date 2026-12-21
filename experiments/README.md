@@ -45,6 +45,10 @@ python -m pytest -q tests/test_contract.py -k 'options or labyrinth or honeypots
 
 The fixtures enable neither, each or both options. They visit all seven synthetic records in at most three levels, assert that HEAD stays quiet and verify that only enabled links are present. A ticket read is a visit. An attempt to use an issued ticket triggers one honeypot log. Unknown and repeated values get the same denial without another warning. The tests also fill the ticket allowance, then complete all eight puzzles successfully. The full test suite checks expiry with a simulated clock. These are functional checks using synthetic data.
 
+## Verify files and probes
+
+From the SDK directory run `python -m pytest -q tests -k 'virtual_files or probe'` and `npm test`. The fixtures exercise all five fixed documents, optional links, marker redaction, timeline continuity and invalid names. They verify an existing host denial and untouched 404s with probes on and off. The same suite checks that unrelated paths and methods stay quiet. The [example apps](https://github.com/dasante78/paxarc-examples) demonstrate both options on loopback. Neither test measures attacker delay or identifies an AI client.
+
 ## Verify changelogs and ghost routes
 
 ```sh

@@ -24,6 +24,7 @@ class Records:
         legacy=False,
         changelog=False,
         decoy_key=None,
+        decoy_files=False,
         ghost_paths=(),
     ):
         if not isinstance(labyrinth, bool) or not isinstance(honeypots, bool):
@@ -50,6 +51,8 @@ class Records:
                 "title": "Maintenance API access",
                 "api_key": decoy_key.value,
             }
+        if decoy_files:
+            self.links["files"] = f"{path}?record=files"
         if changelog:
             targets = {k: [url] for k, url in self.links.items()}
             targets["recovery"] = [path]
@@ -69,13 +72,31 @@ class Records:
                 ],
             }
             self.links["changelog"] = f"{path}?record=changelog"
+        if decoy_files:
+            # Resolve only bundled names at startup. Never open a requested filename.
+            files = json.loads((UI / "files.json").read_text())
+            index = {name: f"{path}?record={name}" for name in files}
+            targets = {**index, **self.links, "recovery": path}
+            self.pages["files"] = {"title": "Maintenance files", "links": index}
+            for name, info in files.items():
+                self.pages[name] = {
+                    **info,
+                    "links": {k: targets[k] for k in info["links"] if k in targets},
+                }
+            if decoy_key is not None:
+                self.pages["config.json"]["api_key"] = decoy_key.value
 
     def read(self, name, head, alerts, now, ref):
         if name in self.pages:
             if not head:
-                event = {"changelog": "paxarc.changelog", "key": "paxarc.visit"}.get(
-                    name, "paxarc.labyrinth"
-                )
+                if name.endswith(".json"):
+                    event = "paxarc.file"
+                elif name in ("key", "files"):
+                    event = "paxarc.visit"
+                elif name == "changelog":
+                    event = "paxarc.changelog"
+                else:
+                    event = "paxarc.labyrinth"
                 ref = alerts.visit(resource=name, event=event, ref=ref)
                 return linked(self.pages[name], ref), 200
             return self.pages[name], 200

@@ -1,6 +1,6 @@
 {
   "name": "@paxarc/basic",
-  "version": "0.8.0-alpha.1",
+  "version": "0.9.0-alpha.1",
   "description": "AI Distraction for JavaScript. Lightweight decoys, fictional changelogs and retired endpoint alerts.",
   "license": "Apache-2.0",
   "type": "module",

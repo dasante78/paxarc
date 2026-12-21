@@ -9,6 +9,8 @@ const seed = process.env.PAXARC_DECOY_SEED;
 const handler = installDecoy({
   service,
   completionAlerts: process.env.PAXARC_COMPLETION_ALERTS === "1",
+  decoyFiles: process.env.PAXARC_DECOY_FILES === "1",
+  fileProbeAlerts: process.env.PAXARC_FILE_PROBE_ALERTS === "1",
   // The real service must observe rejected keys using this same seed and service.
   decoyKey: seed === undefined ? undefined : new DecoyKey({service, seed}),
   path: process.env.PAXARC_PATH,

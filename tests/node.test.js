@@ -4,6 +4,35 @@ import {DecoyKey, installDecoy, recoveryNotice} from "@paxarc/basic";
 import {alerts} from "../sdk/js/alerts.js";
 
 const config = {path: "/fixture-only", service: "fixture"};
+test("file warnings are opt-in, bounded and independent of decoy visits", t => {
+  for (const option of [{decoyFiles: "false"}, {fileProbeAlerts: 1}])
+    assert.throws(() => installDecoy({...config, ...option}));
+  let now = 0, delegated = 0;
+  t.mock.method(performance, "now", () => now);
+  const log = t.mock.method(console, "warn", () => {});
+  const sent = t.mock.method(globalThis, "fetch", async () => ({status: 204}));
+  const handler = installDecoy({...config, decoyFiles: true, fileProbeAlerts: true,
+    timelines: true, webhook: "https://example.test/receiver"});
+  const probe = () => handler({method: "GET", url: "/.env.production?secret=private-value"},
+    {}, () => ++delegated);
+  for (let i = 0; i < 2; i++) {
+    probe();
+    handler({method: "GET", url: config.path + "?record=config.json"}, {writeHead() {}, end() {}});
+  }
+  now = 60000;
+  probe();
+  assert.equal(delegated, 3);
+  assert.equal(log.mock.callCount(), 4);
+  const bodies = sent.mock.calls.map(call => call.arguments[1].body);
+  assert.deepEqual(bodies.map(body => JSON.parse(body).event),
+    ["paxarc.file_probe", "paxarc.file", "paxarc.file_probe"]);
+  assert.ok(!bodies.join("").includes("private-value"));
+  assert.ok(!("path" in JSON.parse(bodies[0])) && !("timeline" in JSON.parse(bodies[0])));
+  now += 60000;
+  log.mock.mockImplementation(() => { throw new Error("log unavailable"); });
+  assert.equal(probe(), 4);
+});
+
 test("decoy markers are placement-specific, redacted and bounded", t => {
   let now = 0;
   t.mock.method(performance, "now", () => now);

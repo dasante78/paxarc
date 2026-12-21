@@ -1,4 +1,5 @@
 [
+  {"version":"3.4.3", "change":"Published the maintenance files and backup manifest.", "target":"files"},
   {"version":"3.4.2", "change":"Moved snapshot retrieval to short-lived tickets.", "target":"backup"},
   {"version":"3.4.1", "change":"Retired the previous maintenance routes.", "target":"retired"},
   {"version":"3.4.0", "change":"Added an index of active services and archived snapshots.", "target":"inventory"},

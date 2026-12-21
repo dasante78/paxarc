@@ -14,6 +14,7 @@ from starlette.routing import Match, Route
 from .alerts import Alerts
 from .games import GAMES, legal, play, start
 from .keys import DecoyKey
+from .probes import FileProbeMiddleware
 from .records import Records
 from .timeline import linked, split_ref
 
@@ -197,11 +198,15 @@ def install_decoy(
     changelog: bool = False,
     timelines: bool = False,
     completion_alerts: bool = False,
+    decoy_files: bool = False,
+    file_probe_alerts: bool = False,
     decoy_key: DecoyKey | None = None,
     ghost_paths: list[str] | tuple[str, ...] = (),
 ):
     """Mount the selected decoys, checking all routes before changing the app."""
     metadata = recovery_notice(path)
+    if not isinstance(decoy_files, bool) or not isinstance(file_probe_alerts, bool):
+        raise TypeError("decoy_files and file_probe_alerts must be booleans")
     if not isinstance(completion_alerts, bool):
         raise TypeError("completion_alerts must be a boolean")
     if decoy_key is not None and not isinstance(decoy_key, DecoyKey):
@@ -234,7 +239,13 @@ def install_decoy(
     elif honeypots is None:
         honeypots = False
     records = None
-    if labyrinth is not False or honeypots is not False or changelog or decoy_key:
+    if (
+        labyrinth is not False
+        or honeypots is not False
+        or changelog
+        or decoy_key
+        or decoy_files
+    ):
         records = Records(
             path,
             labyrinth,
@@ -242,6 +253,7 @@ def install_decoy(
             legacy=legacy,
             changelog=changelog,
             decoy_key=decoy_key,
+            decoy_files=decoy_files,
             ghost_paths=ghost_paths,
         )
         metadata["links"] = records.links
@@ -251,6 +263,7 @@ def install_decoy(
         + int(changelog)
         + (2 if ghost_paths else 0)
         + int(completion_alerts)
+        + int(decoy_files)
     )
     decoy = Decoy(
         Alerts(service, path, webhook, extra_slots=extra_slots, timelines=timelines),
@@ -288,6 +301,8 @@ def install_decoy(
             include_in_schema=False,
         )
 
+    if file_probe_alerts:
+        app.add_middleware(FileProbeMiddleware, service=service, webhook=webhook)
     app.router.routes.append(
         Route(path, decoy.dispatch, methods=["GET", "POST"], include_in_schema=False)
     )

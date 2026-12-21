@@ -26,6 +26,30 @@ const headers = {
 };
 const opaque = () => randomBytes(16).toString("hex");
 
+// Observe exact paths only. Never change how the host handles these requests.
+const watched = new Map([
+  ["/.env", "environment"], ["/.env.local", "environment"], ["/.env.production", "environment"],
+  ["/.git/config", "git"], ["/.git/HEAD", "git"],
+]);
+
+function fileObserver(service, webhook) {
+  const notify = alerts(service, undefined, webhook);
+  let nextAlert = 0;
+  return (path, method) => {
+    if (method !== "GET" && method !== "HEAD") return;
+    const resource = watched.get(path);
+    if (!resource) return;
+    const now = performance.now();
+    if (now < nextAlert) return;
+    nextAlert = now + 60000;
+    try {
+      notify("paxarc.file_probe", opaque(), {resource});
+    } catch {
+      // An unavailable log sink must not break the host request.
+    }
+  };
+}
+
 function validatePath(path) {
   if (typeof path !== "string" || path.length > 128 || !/^(\/[a-zA-Z0-9_-]+)+$/.test(path))
     throw new Error("Choose an unused absolute path without a trailing slash");
@@ -44,7 +68,7 @@ export function recoveryNotice(path) {
 export function installDecoy({
   service, path, noticePath, webhook, labyrinth = false, honeypots, honeytokens,
   changelog = false, ghostPaths = [], timelines = false,
-  completionAlerts = false, decoyKey,
+  completionAlerts = false, decoyKey, decoyFiles = false, fileProbeAlerts = false,
 } = {}) {
   // Emit only the original event for installations using the old option.
   const legacy = honeytokens !== undefined;
@@ -53,6 +77,8 @@ export function installDecoy({
   if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
     throw new Error("Use a short service label");
   const metadata = recoveryNotice(path);
+  if (typeof decoyFiles !== "boolean" || typeof fileProbeAlerts !== "boolean")
+    throw new TypeError("decoyFiles and fileProbeAlerts must be booleans");
   if (typeof completionAlerts !== "boolean") throw new TypeError("completionAlerts must be a boolean");
   if (decoyKey !== undefined && !(decoyKey instanceof DecoyKey))
     throw new TypeError("Use a DecoyKey instance, never a real API key");
@@ -71,10 +97,11 @@ export function installDecoy({
     ghosts.add(ghost);
   }
   const slots = Number(labyrinth) + Number(honeypots) + Number(changelog) +
-    Number(completionAlerts) + (ghosts.size ? 2 : 0);
+    Number(completionAlerts) + Number(decoyFiles) + (ghosts.size ? 2 : 0);
   const notify = alerts(service, path, webhook, slots, timelines);
-  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey ?
-    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey}, notify) : null;
+  const observeFile = fileProbeAlerts ? fileObserver(service, webhook) : null;
+  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey || decoyFiles ?
+    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles}, notify) : null;
   if (extra) metadata.links = extra.links;
   const instructions = extra ? {...notice, links: extra.links} : notice;
   const rounds = new Map(), codes = new Map(), starts = [];
@@ -85,6 +112,7 @@ export function installDecoy({
     const isNotice = requested === noticePath;
     const isGhost = ghosts.has(requested);
     if (requested !== path && !isNotice && !isGhost) {
+      observeFile?.(requested, req.method);
       if (next) return next();
       res.writeHead(404);
       return res.end();

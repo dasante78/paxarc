@@ -45,6 +45,10 @@ def game_client(modes):
     async def health():
         return Response("ok")
 
+    @app.get("/.env", include_in_schema=False)
+    async def fixture_file():
+        return Response("host denial", status_code=403, headers={"X-Host": "fixture"})
+
     @app.post(ROOT + "2")
     async def normal(request: Request):
         return Response(await request.body(), status_code=202)
@@ -59,6 +63,8 @@ def game_client(modes):
             honeypots="honeypots" in modes,
             timelines="timelines" in modes,
             completion_alerts="complete" in modes,
+            decoy_files="files" in modes,
+            file_probe_alerts="probes" in modes,
             decoy_key=marker,
             changelog="changelog" in modes,
             ghost_paths=GHOSTS if "ghosts" in modes else (),
@@ -519,6 +525,125 @@ def test_ticket_budget_is_separate(api):
 
 
 ALL_DECOYS = (*BOTH, "changelog", "ghosts")
+
+
+@pytest.mark.parametrize(
+    "modes", [("files",), (*ALL_DECOYS, "files", "keys", "timelines", "probes")]
+)
+def test_virtual_files(api, modes):
+    client, alerts = api
+    links = client.get("/fixture-metadata").json()["links"]
+    assert "files" in links
+    if "changelog" in modes:
+        rows = client.get(links["changelog"]).json()["releases"]
+        assert links["files"] in {p for row in rows for p in row["paths"]}
+    index = client.get(links["files"]).json()["links"]
+    assert set(index) == {
+        "config.json",
+        "maintenance.json",
+        "inventory.json",
+        "backups.json",
+        "recovery.json",
+    }
+    before = len(alerts())
+    for target in index.values():
+        assert client.head(target).status_code == 200
+    for name in (
+        "../config.json",
+        "config.json&secret=x",
+        "%2eenv",
+        ".env",
+        "constructor",
+        "config.json%00",
+    ):
+        assert client.get(ROOT + "?record=" + name).status_code == 404
+    assert len(alerts()) == before
+    docs = {}
+    for name, url in index.items():
+        assert url.startswith(ROOT + "?record=" + name)
+        r = client.get(url, headers={"Cookie": "private-value"})
+        assert r.status_code == 200 and len(r.content) < 1024
+        assert "no-store" in r.headers["cache-control"]
+        assert "noindex" in r.headers["x-robots-tag"]
+        docs[name] = r.json()
+        assert docs[name]["data"] and docs[name]["links"]
+        assert all(p.split("?")[0] == ROOT for p in docs[name]["links"].values())
+        event = alerts()[-1]
+        assert event["event"] == "paxarc.file" and event["resource"] == name
+        assert "private-value" not in json.dumps(event)
+    assert len(alerts()) == before + 5
+    config = docs["config.json"]
+    assert config["links"]["inventory.json"] == index["inventory.json"]
+    if "keys" in modes:
+        assert len({a["timeline"]["id"] for a in alerts()}) == 1
+        assert docs["inventory.json"]["links"]["inventory"] == links["inventory"]
+        assert docs["backups.json"]["links"]["backup"] == links["backup"]
+        assert docs["maintenance.json"]["links"]["changelog"] == links["changelog"]
+        marker = client.get(links["key"]).json()["api_key"]
+        assert config["api_key"] == marker
+        assert (
+            client.get("/protected", headers={"X-API-Key": marker}).status_code == 401
+        )
+        assert alerts()[-1]["event"] == "paxarc.decoy_key"
+        assert marker not in json.dumps(alerts())
+    else:
+        assert "api_key" not in config
+        assert set(docs["backups.json"]["links"]) == {"recovery.json"}
+        assert set(docs["inventory.json"]["links"]) == {"maintenance.json"}
+        assert set(docs["maintenance.json"]["links"]) == {"backups.json"}
+    assert "objective" in client.get(docs["recovery.json"]["links"]["recovery"]).json()
+
+
+@pytest.mark.parametrize(
+    "modes", [(), ("files",), ("probes", "timelines"), ("probes", "files")]
+)
+def test_optional_probe_keeps_host_response(api, modes):
+    client, alerts = api
+    for url in (
+        "/.well-known/security.txt",
+        "/.env.example",
+        "/assets/.env",
+        "/.git/config.old",
+        "/%2eenv",
+        "/health?x=/.env",
+    ):
+        client.get(url)
+    client.post("/.git/config", content="private-value")
+    assert alerts() == []
+    result = client.get(
+        "/.env?key=private-value", headers={"Authorization": "private-value"}
+    )
+    assert (result.status_code, result.text, result.headers["x-host"]) == (
+        403,
+        "host denial",
+        "fixture",
+    )
+    assert client.head("/.git/HEAD").status_code == 404
+    assert client.get("/.env.local").status_code == 404
+    if "probes" in modes:
+        (event,) = alerts()
+        assert set(event) == {"event", "service", "resource", "at", "id"}
+        assert (
+            event["event"] == "paxarc.file_probe" and event["resource"] == "environment"
+        )
+        assert "private-value" not in str(event)
+    else:
+        assert alerts() == []
+    assert ("files" in client.get(ROOT).json().get("links", {})) == ("files" in modes)
+    if "files" not in modes:
+        assert "data" not in client.get(ROOT + "?record=config.json").json()
+    assert client.get("/health").text == "ok"
+
+
+@pytest.mark.parametrize("modes", [("probes", "files", "timelines")])
+def test_probe_head_and_file_limits_are_independent(api):
+    client, alerts = api
+    for _ in range(61):
+        assert client.get(ROOT + "?record=inventory.json").status_code == 200
+    assert client.head("/.git/config?key=private-value").status_code == 404
+    assert len(alerts()) == 61
+    assert alerts()[-1]["resource"] == "git"
+    assert "timeline" not in alerts()[-1] and "private-value" not in str(alerts())
 
 
 @pytest.mark.parametrize(

@@ -3,6 +3,8 @@
 The host chooses an unused recovery path. An optional GET-only path serves a synthetic notice. Up to eight optional ghost endpoints simulate retired routes. All return JSON and stay out of FastAPI OpenAPI. Unmatched requests continue through the existing application. The SDK does not change any normal response to advertise the decoy.
 
 ```text
+GET or HEAD on watched path ────────────────→ optional warning → unchanged host handling
+GET file index → one of five JSON documents → file log and links to enabled decoys
 normal request ──────────────────────────────→ host application
 private inventory or optional JSON notice ──→ recovery path
 GET recovery instructions ──────────────────→ visit log
@@ -38,7 +40,7 @@ A malformed move returns 400, a lost or spent token 409 and an illegal cell 422.
 
 ## Optional records
 
-With Labyrinth, Honeypots or changelog enabled, GET on the recovery route and optional metadata route includes same-origin links. All point back to the recovery path using one exact query selector, `?record=<name>`. A selector beginning with `record=` that does not match an enabled entry returns 404. Other ordinary query strings keep the standard instructions. These records add no wildcard or new mount. Ghosts alone use separate exact paths.
+With any optional record enabled, GET on the recovery route and optional metadata route includes same-origin links. All point back to the recovery path using one exact query selector, `?record=<name>`. A selector beginning with `record=` that does not match an enabled entry returns 404. Other ordinary query strings keep the standard instructions. These records add no wildcard or new mount. Ghosts alone use separate exact paths.
 
 ```text
 inventory ─┬─ services  ─┬─ jobs      ──→ export ticket
@@ -48,6 +50,12 @@ inventory ─┬─ services  ─┬─ jobs      ──→ export ticket
 ```
 
 Labyrinth reads the seven records from the bundled JSON once at setup. Links only point to enabled records. With Honeypots alone, the two ticket links remain directly available without the inventory. A ticket record includes the same-origin validation path, instructions and a random ticket. Tickets and challenge codes use separate in-memory stores. A ticket never advances a puzzle or grants access. An attempted use links to its ticket read by a random server-side ID. Unrelated reads remain independent. Optional timelines group logged steps along the same decoy links.
+
+## Virtual files and probe observer
+
+With files enabled, `links.files` points to `?record=files`. A visit there lists five fixed names from the bundled [file templates](paxarc/ui/files.json). Resolve them once during setup, injecting only links to enabled records and the optional inert marker in config.json. Exact lookups in memory accept optional timeline references. No filename is resolved against the filesystem. The index uses the visit counter. Document reads share a separate `paxarc.file` counter and webhook cooldown.
+
+The independent probe option installs a FastAPI ASGI middleware or a Node fallback observer. Compare the raw path before the query against the [five exact names](README.md#file-probe-alerts), with the decoded ASGI path as fallback when raw_path is unavailable. Ignore methods other than GET and HEAD. Emit just the first category per 60 seconds per observer with the service, UTC timestamp, event and random ID. The observer has independent delivery state, no timeline and no per-client storage. It never consumes the body or changes routing. Standalone unmatched paths keep their normal 404.
 
 ## Completion and decoy API keys
 
@@ -59,7 +67,7 @@ Only the host's invalid-key branch calls the observer. It compares a fixed-lengt
 
 ## Changelog and retired routes
 
-Enabling `changelog` adds `?record=changelog`. Both SDKs build the template once per installation from the same six bundled entries. Each release has a version, a change description and a list of relative-to-origin paths. Only enabled entries are included. Two recovery entries are always available. Optional entries cover inventory, backup, export and the list of retired routes. No client-supplied URLs or request values go into the document.
+Enabling `changelog` adds `?record=changelog`. Both SDKs build the template once per installation from the same seven bundled entries. Each release has a version, a change description and a list of relative-to-origin paths. Only enabled entries are included. Two recovery entries are always available. Optional entries cover inventory, backup, export, files and the list of retired routes. No client-supplied URLs or request values go into the document.
 
 Ghosts never execute a recovery action, read a request body or issue a ticket. GET alerts with `paxarc.ghost`. POST, PUT, PATCH and DELETE alert with `paxarc.ghost_action`. Both records use the configured path and the method. HEAD and OPTIONS return 410 silently. Other unsupported verbs receive 405 when routed to the handler. These events cannot identify a visitor or prove that requests originated from the same agent.
 

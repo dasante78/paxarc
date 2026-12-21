@@ -15,6 +15,36 @@ def install(**kwargs):
     return install_decoy(FastAPI(), path=ROOT, service="fixture", **kwargs)
 
 
+def test_file_probe_limits_and_host_failure_isolation(monkeypatch, caplog):
+    for kwargs in ({"decoy_files": "false"}, {"file_probe_alerts": 1}):
+        with pytest.raises(TypeError):
+            install(**kwargs)
+    clock = MagicMock()
+    monkeypatch.setattr("paxarc.probes.time", clock)
+    clock.monotonic.return_value = 0
+    queued = MagicMock()
+    monkeypatch.setattr(Alerts, "_enqueue", queued)
+    with TestClient(
+        install(
+            file_probe_alerts=True,
+            timelines=True,
+            webhook="https://example.test/receiver",
+        )
+    ) as client:
+        for tick in (0, 1, 59, 60):
+            clock.monotonic.return_value = tick
+            assert (
+                client.get("/.env.production?secret=private-value").status_code == 404
+            )
+        assert caplog.text.count("paxarc.file_probe") == 2
+        clock.monotonic.return_value = 120
+        monkeypatch.setattr(Alerts, "_log", MagicMock(side_effect=OSError))
+        assert client.get("/.git/HEAD").status_code == 404
+    payloads = [json.loads(call.args[1]) for call in queued.call_args_list]
+    assert len(payloads) == 2 and "private-value" not in str(payloads)
+    assert all("path" not in p and "timeline" not in p for p in payloads)
+
+
 def test_decoy_key_rotation_placement_and_limits(monkeypatch, caplog):
     seed = "aa" * 32
     marker = DecoyKey(service="fixture", placement="vault", seed=seed)

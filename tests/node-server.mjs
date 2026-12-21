@@ -6,6 +6,8 @@ const decoyKey = process.argv.includes("keys") ?
   new DecoyKey({service: "fixture", seed: "af".repeat(32)}) : undefined;
 const decoy = installDecoy({
   decoyKey, completionAlerts: process.argv.includes("complete"),
+  decoyFiles: process.argv.includes("files"),
+  fileProbeAlerts: process.argv.includes("probes"),
   path, noticePath: "/fixture-metadata", service: "fixture",
   labyrinth: process.argv.includes("labyrinth"),
   timelines: process.argv.includes("timelines"),
@@ -14,6 +16,8 @@ const decoy = installDecoy({
   honeypots: process.argv.includes("honeypots"),
 });
 const server = createServer((req, res) => decoy(req, res, () => {
+  if (req.url.split("?", 1)[0] === "/.env")
+    return res.writeHead(403, {"X-Host": "fixture"}).end("host denial");
   if (req.url === "/protected") {
     const candidate = req.headers["x-api-key"];
     if (candidate === "fixture-valid") return res.writeHead(200).end("ok");

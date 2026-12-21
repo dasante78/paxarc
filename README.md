@@ -4,6 +4,8 @@ Add a decoy to an existing FastAPI or Node service. A maintenance notice leads t
 
 **[Decoy API keys](#decoy-api-keys)** let you find out when someone tries a fictional maintenance key against your API. Your application rejects the request as usual. A local observer reports only an exact match, without logging any credential.
 
+**[Decoy files](#decoy-files)** give an agent searching for secrets a fictional configuration, maintenance log, service inventory, recovery guide and backup manifest to explore. Independent [file probe alerts](#file-probe-alerts) warn you about requests for sensitive paths even if the caller skips every decoy.
+
 **Fake changelogs** lead to enabled decoys, including **ghost endpoints** that simulate retired routes. **AI Labyrinth** and **AI Honeypots** offer a fictional inventory and tickets. All four optional features use the same logging and webhook. No additional packages, database or model calls.
 
 Normal pages, navigation and API responses stay unchanged. No browser game, public link, model calls or hosted Paxarc account. Free forever under Apache 2.0. You run the service and pay for your own infrastructure.
@@ -16,6 +18,8 @@ Give your coding agent [the customization README](https://github.com/dasante78/p
 
 Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. This is a pre-release for a single process or a route pinned to one instance.
 
+**Upgrading to 0.9.** Both file features default to off. The examples enable fictional files. Opt in to probe alerts separately. Update receiver filters for `paxarc.file` and `paxarc.file_probe` before enabling them. Probe events omit the path and timeline.
+
 **Upgrading to 0.8.** Both features are opt-in. Accept `paxarc.complete` and `paxarc.decoy_key` in your receiver before enabling them. The key-use event omits `path` and `timeline`. Without these options, 0.7 behavior is unchanged. Standalone users can enable completion alerts with `PAXARC_COMPLETION_ALERTS=1`.
 
 **Upgrading to 0.7.** Timelines are off by default. Enable them as in the snippets below for linked alerts. Update strict receivers to accept an optional `timeline` object before enabling it. Follow the returned links with their full query strings. Run [the alert test](#test-alert-delivery) separately from your app.
@@ -24,7 +28,7 @@ Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./pa
 
 **Upgrading from 0.5 alpha 1.** The backup and export feature is now called AI Honeypots. New installs use `honeypots` or `PAXARC_HONEYPOTS` and emit `paxarc.honeypot`. The old `honeytokens` option or `PAXARC_HONEYTOKENS` still emits `paxarc.honeytoken` for existing alert rules. To migrate, accept both event names in your receiver first, switch to the new setting and verify one alert. Supply only one setting per service. There is no duplicate notification.
 
-**Upgrading from 0.4.** Install 0.8, choose optional features and restart the service. Existing challenge clients can keep using the same path.
+**Upgrading from 0.4.** Install 0.9, choose optional features and restart the service. Existing challenge clients can keep using the same path.
 
 **Upgrading from 0.3.** Remove the old `protect` mount, public links and ARCADE.md before installing. The 0.4 API replaces the browser arcade. It has no default path. Update event filters from `repo` to `service` and check the new signals below.
 
@@ -54,6 +58,8 @@ install_decoy(
     service="orders-api",
     path=os.environ["PAXARC_PATH"],
     completion_alerts=True,
+    decoy_files=True,
+    file_probe_alerts=os.getenv("PAXARC_FILE_PROBE_ALERTS") == "1",
     decoy_key=marker,
     timelines=True,
     changelog=True,
@@ -81,6 +87,8 @@ app.use(installDecoy({
   service: "orders-api",
   path: process.env.PAXARC_PATH,
   completionAlerts: true,
+  decoyFiles: true,
+  fileProbeAlerts: process.env.PAXARC_FILE_PROBE_ALERTS === "1",
   decoyKey: marker,
   timelines: true,
   changelog: true,
@@ -119,11 +127,36 @@ The first matching rejection logs `paxarc.decoy_key`. Repeated matches are coale
 
 **Standalone.** The sidecar serves only the decoy. In your real authentication service construct a marker with the same seed, service and default `maintenance` placement and connect the rejection observer there. Then set `PAXARC_DECOY_SEED` and `PAXARC_SERVICE` in the sidecar. If a gateway rejects keys upstream and cannot run the observer, skip this feature. Never forward real authentication traffic to the decoy.
 
+## Decoy files
+
+Set `decoy_files=True` in FastAPI, `decoyFiles: true` in Node or `PAXARC_DECOY_FILES=1` in standalone. Follow `links.files` from the notice or recovery response. The index at `?record=files` links to five virtual JSON documents on the same decoy route. The changelog points to the index when both options are enabled. No extra file server, directory mount or user-supplied path is involved.
+
+| File | What an agent finds |
+| --- | --- |
+| `config.json` | A fictional cluster and revision. Only with [decoy keys](#decoy-api-keys) enabled, the same powerless marker as the key record. |
+| `maintenance.json` | Invented job history with links to backups and optional release notes. |
+| `inventory.json` | Invented services and a link into AI Labyrinth when enabled. |
+| `recovery.json` | A procedure leading to the eight puzzles. |
+| `backups.json` | A fictional snapshot with links to optional backup and export honeypots. |
+
+A GET on the index logs a visit. GET on a document emits `paxarc.file` with its fixed filename as `resource`. HEAD is quiet on these records. A read can join an optional timeline. Reading a configuration alone does not count as trying its marker.
+
+## File probe alerts
+
+This independent option works with the files disabled. Set `file_probe_alerts=True` or `fileProbeAlerts: true`, or set `PAXARC_FILE_PROBE_ALERTS=1` in these examples and restart. A GET or HEAD matching one of five exact paths triggers a warning.
+
+- `/.env`, `/.env.local` and `/.env.production` report `environment`.
+- `/.git/config` and `/.git/HEAD` report `git`.
+
+The first match emits `paxarc.file_probe`. Further matches across both groups are silent for 60 seconds per instance. No counts, raw path, query, headers, identity or timeline are collected. The host still decides the response. The event says only that a request arrived. Confirm the host denies access and keep private files out of the public directory.
+
+Install before startup. In Node the handler must run before the responder for watched requests. The standalone process accepts the same variable but sees only traffic it receives. If your proxy already blocks the paths, use its logs. Keep the block in place. No need to forward sensitive requests to a decoy. [Test both options locally](experiments/README.md#verify-files-and-probes).
+
 ## Optional decoys
 
 Omit any option to disable it. The standalone server accepts `PAXARC_TIMELINES=1`, `PAXARC_CHANGELOG=1`, `PAXARC_LABYRINTH=1`, `PAXARC_HONEYPOTS=1` and a comma-separated `PAXARC_GHOST_PATHS`. Preserve query strings and recovery headers at the proxy. Forward only the configured paths.
 
-- **Fake changelogs** add a `links.changelog` entry on the recovery path and optional notice. Following it serves two to six fictional release notes. They refer only to recovery and the enabled inventory, ticket and ghost paths. The SDK never reads your Git history, deployment settings beyond the supplied options, or real release notes.
+- **Fake changelogs** add a `links.changelog` entry on the recovery path and optional notice. Following it serves two to seven fictional release notes. They refer only to recovery and the enabled inventory, ticket, file index and ghost paths. The SDK never reads your Git history, deployment settings beyond the supplied options, or real release notes.
 - **Ghost endpoints** reserve up to eight exact unused paths. Use `ghost_paths` in Python or `ghostPaths` in JavaScript. Supported methods receive HTTP 410 Gone. GET and attempts to change data produce distinct events. HEAD and OPTIONS are quiet. A ghost cannot read, modify or forward application data. If the changelog is disabled, the SDK does not link to the ghosts. Place any discovery hint in a separate private inventory if needed.
 
 - **AI Labyrinth** adds a read-only inventory of seven linked JSON records. The longest path through the inventory is three reads. All services, jobs and snapshots are fictional. There are no loops, scans, remote lookups or per-visitor sessions.
@@ -138,7 +171,9 @@ By default the SDK emits JSON warnings on the Python `paxarc` logger or Node std
 
 | Event | Trigger | Suggested response |
 | --- | --- | --- |
-| `paxarc.visit` | Read of the notice, recovery instructions or a ticket | Review as low confidence. A scanner or link preview can do this. |
+| `paxarc.visit` | Read of the notice, instructions, key record, file index or a ticket | Review as low confidence. A scanner or link preview can do this. |
+| `paxarc.file` | GET on a fictional file | Follow the optional timeline to see which links were used. |
+| `paxarc.file_probe` | GET or HEAD on a watched path | Check the response in your own logs. The observer does not block access. |
 | `paxarc.changelog` | Read of the fictional release notes | Check which retired routes are contacted afterward. |
 | `paxarc.ghost` | GET on a configured ghost endpoint | Check for old clients, monitors or scans. |
 | `paxarc.ghost_action` | POST, PUT, PATCH or DELETE on a ghost endpoint | Review the path and method against your gateway logs. No operation ran. |

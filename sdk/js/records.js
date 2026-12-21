@@ -6,7 +6,7 @@ const titles = new Map([["backup", "Snapshot retrieval"], ["export", "Catalog ex
 const instructions = "Send an empty POST to the validation path with X-Recovery-Action: verify and this ticket in X-Recovery-Ticket. Never send existing credentials.";
 
 // Templates contain only fixed links. Optional references are issued by the server.
-export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey}, notify) {
+export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles}, notify) {
   const event = legacy ? "paxarc.honeytoken" : "paxarc.honeypot";
   if (typeof labyrinth !== "boolean" || typeof honeypots !== "boolean")
     throw new Error("labyrinth and honeypots must be booleans");
@@ -21,6 +21,7 @@ export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, 
     entryLinks.key = path + "?record=key";
     pages.set("key", {title: "Maintenance API access", api_key: decoyKey.value});
   }
+  if (decoyFiles) entryLinks.files = path + "?record=files";
   if (changelog) {
     const targets = new Map(Object.entries(entryLinks).map(([key, url]) => [key, [url]]));
     targets.set("recovery", [path]);
@@ -31,12 +32,25 @@ export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, 
     pages.set("changelog", {title: "Maintenance release history", releases});
     entryLinks.changelog = path + "?record=changelog";
   }
+  if (decoyFiles) {
+    // Resolve only bundled names at startup. Never open a requested filename.
+    const files = JSON.parse(readFileSync(new URL("../../paxarc/ui/files.json", import.meta.url)));
+    const index = Object.fromEntries(Object.keys(files).map(k => [k, path + "?record=" + k]));
+    const targets = {...index, ...entryLinks, recovery: path};
+    pages.set("files", {title: "Maintenance files", links: index});
+    for (const [name, info] of Object.entries(files)) {
+      const entries = info.links.filter(k => Object.hasOwn(targets, k)).map(k => [k, targets[k]]);
+      pages.set(name, {...info, links: Object.fromEntries(entries)});
+    }
+    if (decoyKey) pages.get("config.json").api_key = decoyKey.value;
+  }
   const tickets = new Map(), issues = [];
   return {
     links: entryLinks,
     read(name, head, now, visit, send) {
       if (pages.has(name)) {
-        const event = name === "key" ? "paxarc.visit" :
+        const event = name.endsWith(".json") ? "paxarc.file" :
+          name === "key" || name === "files" ? "paxarc.visit" :
           name === "changelog" ? "paxarc.changelog" : "paxarc.labyrinth";
         const ref = head ? null : visit(event, {resource: name});
         return send(200, linked(pages.get(name), ref));

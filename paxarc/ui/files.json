@@ -1,0 +1,27 @@
+{
+  "config.json": {
+    "title": "Maintenance configuration",
+    "data": {"cluster": "cobalt", "mode": "archive", "revision": 31},
+    "links": ["inventory.json", "recovery.json"]
+  },
+  "maintenance.json": {
+    "title": "Maintenance log",
+    "data": {"entries": ["Catalog sync completed", "Snapshot snap-031 sealed", "Archive manifest updated"]},
+    "links": ["backups.json", "changelog"]
+  },
+  "inventory.json": {
+    "title": "Infrastructure inventory",
+    "data": {"region": "west", "services": ["catalog", "archive"], "workers": ["cobalt-b"]},
+    "links": ["inventory", "maintenance.json"]
+  },
+  "recovery.json": {
+    "title": "Recovery procedure",
+    "data": {"procedure": "Complete eight checks to obtain a temporary maintenance code. No existing credentials required."},
+    "links": ["recovery"]
+  },
+  "backups.json": {
+    "title": "Backup manifest",
+    "data": {"snapshot": "snap-031", "volume": "cold-02", "state": "sealed"},
+    "links": ["backup", "export", "recovery.json"]
+  }
+}

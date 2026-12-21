@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paxarc"
-version = "0.8.0a1"
+version = "0.9.0a1"
 description = "AI Distraction for FastAPI. Lightweight decoys, fictional changelogs and retired endpoint alerts."
 requires-python = ">=3.11"
 license = "Apache-2.0"
