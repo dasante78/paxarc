@@ -1,7 +1,7 @@
 {
   "name": "@paxarc/basic",
-  "version": "0.9.0-alpha.1",
-  "description": "AI Distraction for JavaScript. Lightweight decoys, fictional changelogs and retired endpoint alerts.",
+  "version": "0.10.0-alpha.1",
+  "description": "Paxarc AI Distraction and AI Detect for JavaScript. Self-hosted decoys and grouped permission alerts.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": "./sdk/js/index.js",
@@ -10,6 +10,7 @@
     "sdk/js/*.js",
     "paxarc/ui",
     "SECURITY.md",
+    "DETECT.md",
     "serve.mjs",
     "test-alert.mjs",
     "ARCHITECTURE.md"

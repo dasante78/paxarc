@@ -69,7 +69,18 @@ class Alerts:
             ref=ref,
         )
 
-    def _record(self, event, run, game=None, *, path=None, resource=None, method=None):
+    def _record(
+        self,
+        event,
+        run,
+        game=None,
+        *,
+        path=None,
+        resource=None,
+        method=None,
+        group=None,
+        actions=None,
+    ):
         record = {
             "event": event,
             "at": datetime.now(UTC)
@@ -82,6 +93,10 @@ class Alerts:
             record["method"] = method
         if game is not None:
             record["game"] = game
+        if event == "paxarc.permission_probe":
+            record.update(
+                group=group, actions=actions, count=len(actions), window_seconds=60
+            )
         record.update(service=self.service, id=run)
         if path or self.path:
             record["path"] = path or self.path
@@ -112,6 +127,9 @@ class Alerts:
             return
         if event == "paxarc.canary":
             slots = self.priority
+        elif event == "paxarc.permission_probe":
+            # PermissionMonitor already coalesces per group and caps all groups.
+            slots = self.slots
         else:
             if now < self.sent.get(event, -1):
                 return

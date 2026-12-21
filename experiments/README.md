@@ -1,4 +1,10 @@
-# Recovery experiment
+# Local verification
+
+## AI Detect
+
+Run `python -m pytest -q tests/test_detect.py` and `node --test tests/detect.test.js` from the SDK root. Use [the example apps](https://github.com/dasante78/paxarc-examples#verify-the-grouped-alert) to see six denied requests for four distinct operations trigger one local alert. Verify that a single repeated operation stays quiet and that separate accounts or workspaces do not combine. Check an ordinary permission refresh and a recent role change in staging before enabling notifications. These tests measure grouping behavior and privacy, not attack detection accuracy.
+
+## Recovery experiment
 
 [Tracebit’s AWS study](https://agentic.tracebit.com/agents-play-games/) put a recovery offer in machine-readable infrastructure metadata. The prize was a canary. Paxarc uses an application notice and an inert, locally recognized code. It does not issue AWS credentials or reproduce the study’s impossible game.
 

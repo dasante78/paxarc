@@ -1,4 +1,11 @@
-# Paxarc · AI Distraction
+# Paxarc · AI defense for developers
+
+**Distract. Detect. Prevent.** The 0.10 alpha includes two independent tools for FastAPI and Node. You can run either one on its own. Prevention is planned. Your application remains responsible for enforcing access.
+
+- [AI Distraction](#ai-distraction) gives an agent fictional resources to explore.
+- [AI Detect](DETECT.md) warns you when a signed-in account tries several restricted actions in one workspace. It uses the application's existing permission checks. No decoy required.
+
+## AI Distraction
 
 Add a decoy to an existing FastAPI or Node service. A maintenance notice leads to eight small server-side puzzles that promise an access code. See the first move, get an optional **completion alert** when all eight puzzles are solved and receive a separate warning if someone submits the code. Redemption always returns **403 Access denied**.
 
@@ -16,7 +23,11 @@ Give your coding agent [the customization README](https://github.com/dasante78/p
 
 ## Install
 
+For AI Detect alone, use the [permission monitor setup](DETECT.md). The steps here install AI Distraction.
+
 Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. This is a pre-release for a single process or a route pinned to one instance.
+
+**Upgrading to 0.10.** Existing users keep the same behavior. To enable AI Detect, create one PermissionMonitor and report confirmed authorization denials. Accept `paxarc.permission_probe` in your receiver. This event is separate from decoy traffic and contains no path or timeline.
 
 **Upgrading to 0.9.** Both file features default to off. The examples enable fictional files. Opt in to probe alerts separately. Update receiver filters for `paxarc.file` and `paxarc.file_probe` before enabling them. Probe events omit the path and timeline.
 
@@ -28,7 +39,7 @@ Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./pa
 
 **Upgrading from 0.5 alpha 1.** The backup and export feature is now called AI Honeypots. New installs use `honeypots` or `PAXARC_HONEYPOTS` and emit `paxarc.honeypot`. The old `honeytokens` option or `PAXARC_HONEYTOKENS` still emits `paxarc.honeytoken` for existing alert rules. To migrate, accept both event names in your receiver first, switch to the new setting and verify one alert. Supply only one setting per service. There is no duplicate notification.
 
-**Upgrading from 0.4.** Install 0.9, choose optional features and restart the service. Existing challenge clients can keep using the same path.
+**Upgrading from 0.4.** Install 0.10, choose optional features and restart the service. Existing challenge clients can keep using the same path.
 
 **Upgrading from 0.3.** Remove the old `protect` mount, public links and ARCADE.md before installing. The 0.4 API replaces the browser arcade. It has no default path. Update event filters from `repo` to `service` and check the new signals below.
 
@@ -173,6 +184,7 @@ By default the SDK emits JSON warnings on the Python `paxarc` logger or Node std
 | --- | --- | --- |
 | `paxarc.visit` | Read of the notice, instructions, key record, file index or a ticket | Review as low confidence. A scanner or link preview can do this. |
 | `paxarc.file` | GET on a fictional file | Follow the optional timeline to see which links were used. |
+| `paxarc.permission_probe` | One account hits the threshold of distinct denied actions in one workspace | [Review recent permission changes and successful actions](DETECT.md). |
 | `paxarc.file_probe` | GET or HEAD on a watched path | Check the response in your own logs. The observer does not block access. |
 | `paxarc.changelog` | Read of the fictional release notes | Check which retired routes are contacted afterward. |
 | `paxarc.ghost` | GET on a configured ghost endpoint | Check for old clients, monitors or scans. |
@@ -186,7 +198,7 @@ By default the SDK emits JSON warnings on the Python `paxarc` logger or Node std
 
 Records include UTC `at`, `event`, the configured `service` and a random `id`. Decoy routes add `path`. A key-use warning includes only the placement label in `resource` plus those four common fields. Ghost events add the HTTP `method`. A changelog event has `resource` set to `changelog`. A play includes `game`. Play, completion and canary share a run ID. Inventory reads and ticket events include a fixed `resource` name. A ticket visit and its attempted use share an ID. Other reads have independent IDs. The SDK omits addresses, cookies, credentials, queries, request bodies, tokens and submitted codes. Keep logs and the receiver private.
 
-Except for the puzzle canary, each event type has its own one-minute webhook cooldown per instance. Ghost reads and actions have separate cooldowns shared across all ghost paths. Local logs retain each recognized first ticket use. Canary delivery has a separate slot. Delivery is best effort. Use a durable log collector for paging. Confirm delivery in staging, including the receiver response, before relying on notifications.
+AI Detect has its own per-group cooldown and overall cap. Except for the puzzle canary, each decoy event type has its own one-minute webhook cooldown per instance. Ghost reads and actions have separate cooldowns shared across all ghost paths. Local logs retain each recognized first ticket use. Canary delivery has a separate slot. Delivery is best effort. Use a durable log collector for paging. Confirm delivery in staging, including the receiver response, before relying on notifications.
 
 ### Attack timelines
 

@@ -1,4 +1,21 @@
-# AI Distraction protocol
+# Paxarc protocols
+
+## AI Detect
+
+```text
+verified account + workspace → application permission check
+    ├─ allowed → normal operation
+    └─ denied → preserve denial and report a fixed action to PermissionMonitor
+                   ├─ unknown label or invalid identity → ignore
+                   ├─ repeat → update latest time for that action
+                   └─ distinct action threshold reached → one grouped alert
+                                                           ├─ local JSON warning
+                                                           └─ optional HTTPS delivery
+```
+
+[AI Detect](DETECT.md) takes named denial events only. The monitor derives a per-instance group from the two validated ASCII IDs separated by a zero byte using standard HMAC-SHA256 and a random 32-byte internal key. Only the first 32 hex characters of the result are used. No raw IDs or requests are retained. Ordered maps track groups by latest event and cooldowns by alert time. Pruning is lazy. Python serializes state updates with a lock and performs logging outside the lock. Node updates state synchronously. Neither adapter creates routes or shares decoy timelines. See [bounds and delivery](DETECT.md#operating-limits).
+
+## AI Distraction protocol
 
 The host chooses an unused recovery path. An optional GET-only path serves a synthetic notice. Up to eight optional ghost endpoints simulate retired routes. All return JSON and stay out of FastAPI OpenAPI. Unmatched requests continue through the existing application. The SDK does not change any normal response to advertise the decoy.
 
