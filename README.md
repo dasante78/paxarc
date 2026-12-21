@@ -6,6 +6,10 @@ Add a decoy to an existing FastAPI or Node service. An agent exploring machine e
 
 Normal pages, navigation and API responses stay unchanged. No browser game, public link, model calls or hosted Paxarc account. Free forever under Apache 2.0. You run the service and pay for your own infrastructure.
 
+## Customize with your own AI
+
+Give your coding agent [the customization README](https://github.com/dasante78/paxarc/tree/main/customize) or point it at `customize/README.md` in the source kit. Schedule daily or weekly drafts of new puzzle layouts, fictional release notes and sample maintenance logs. The guide includes a separate prompt for creating a new game. You review, test and deploy each update on your own server. The SDK runs no scheduled jobs or model calls.
+
 ## Install
 
 Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. This is a pre-release for a single process or a route pinned to one instance.
