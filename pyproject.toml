@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paxarc"
-version = "0.3.0a2"
-description = "AI Distraction for FastAPI. Eight decoy games with first-move alerts."
+version = "0.4.0a1"
+description = "AI Distraction for FastAPI. A server-side decoy with private discovery and canary alerts."
 requires-python = ">=3.11"
 license = "Apache-2.0"
 readme = "README.md"
@@ -20,3 +20,6 @@ include-package-data = false
 
 [tool.setuptools.package-data]
 paxarc = ["ui/*"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["paxarc"]

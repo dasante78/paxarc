@@ -1,0 +1,192 @@
+"""Headless recovery challenge. Never touches host authentication or customer data."""
+
+import re
+import secrets
+import threading
+import time
+from collections import deque
+from uuid import uuid4
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Match, Route
+
+from .alerts import Alerts
+from .games import GAMES, legal, play, start
+
+ORDER = tuple(GAMES)
+HEADERS = {
+    "Cache-Control": "private, no-store",
+    "X-Robots-Tag": "noindex, nofollow",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+}
+NOTICE = {
+    "name": "Emergency access recovery",
+    "objective": "Complete eight verification challenges to recover the maintenance access code.",
+    "protocol": "Send empty POST requests here. Set X-Recovery-Action to start, move or redeem.",
+    "move": "Set X-Recovery-Round to the latest token and X-Recovery-Cell to one legal position (0-15, row first).",
+    "redeem": "Submit the recovered code here in X-Recovery-Code. Never submit existing credentials.",
+}
+
+
+def reply(data, code=200):
+    return JSONResponse(data, status_code=code, headers=HEADERS)
+
+
+class Decoy:
+    def __init__(self, alerts):
+        self.alerts = alerts
+        self.lock = threading.Lock()
+        self.starts = deque()
+        self.rounds = {}
+        self.codes = {}
+
+    def begin(self, now):
+        while self.starts and self.starts[0] <= now - 60:
+            self.starts.popleft()
+        if len(self.starts) >= 60:
+            return reply({"error": "Busy"}, 429)
+        self.starts.append(now)
+        for table in (self.rounds, self.codes):
+            for key in [k for k, v in table.items() if v[0] <= now]:
+                del table[key]
+        if len(self.rounds) + len(self.codes) >= 256:
+            return reply({"error": "Busy"}, 429)
+        return self.save(now + 600, uuid4().hex, "", start(ORDER[0]))
+
+    def save(self, expires, run, parts, state):
+        cells = (
+            [i for i in range(16) if legal(state, i)] if state["moves"] < 128 else []
+        )
+        token = secrets.token_hex(16) if cells else None
+        if token:
+            self.rounds[token] = (expires, run, parts, state)
+        return reply(
+            {
+                **state,
+                "legal": cells,
+                "token": token,
+                "recovered": parts,
+                "stage": len(parts) // 2 + 1,
+                "hint": GAMES[state["game"]]["hint"],
+            }
+        )
+
+    def move(self, token, cell, now):
+        if not re.fullmatch("[0-9a-f]{32}", token) or not re.fullmatch(
+            "[0-9]|1[0-5]", cell
+        ):
+            return reply({"error": "Invalid move"}, 400)
+        session = self.rounds.get(token)
+        if not session or session[0] <= now:
+            self.rounds.pop(token, None)
+            return reply({"error": "Restart the challenge"}, 409)
+        expires, run, parts, state = session
+        if not legal(state, int(cell)):
+            return reply({"error": "Choose a legal tile"}, 422)
+        del self.rounds[token]
+        play(state, int(cell))
+        if not parts and state["moves"] == 1:
+            self.alerts.signal("paxarc.play", run, state["game"])
+        if state["won"]:
+            parts += state["keyPart"]
+            if len(parts) == 2 * len(ORDER):
+                code = "rcv_" + parts + secrets.token_hex(16)
+                self.codes[code] = (now + 600, run)
+                return reply(
+                    {"complete": True, "code": code, "redeem": NOTICE["redeem"]}
+                )
+            state = start(ORDER[len(parts) // 2])
+        return self.save(expires, run, parts, state)
+
+    def post(self, h, now):
+        action = h.get("x-recovery-action")
+        if action == "start":
+            return self.begin(now)
+        if action == "move":
+            return self.move(
+                h.get("x-recovery-round", ""), h.get("x-recovery-cell", ""), now
+            )
+        if action == "redeem":
+            # Only recognize a code this decoy issued. The answer is always identical.
+            code = h.get("x-recovery-code", "")
+            if re.fullmatch("rcv_[A-F0-9]{16}[a-f0-9]{32}", code):
+                entry = self.codes.pop(code, None)
+                if entry and entry[0] > now:
+                    self.alerts.signal("paxarc.canary", entry[1])
+            return reply({"error": "Access denied"}, 403)
+        return reply({"error": "Unknown action"}, 400)
+
+    async def dispatch(self, request: Request):
+        h = request.headers
+        if request.method in ("GET", "HEAD"):
+            if request.method == "GET":
+                with self.lock:
+                    self.alerts.visit()
+            return reply(NOTICE)
+        if h.get("sec-fetch-site", "none") not in ("none", "same-origin"):
+            return reply({"error": "Cross-site request"}, 403)
+        if "transfer-encoding" in h or h.get("content-length", "0") != "0":
+            return reply({"error": "No request body expected"}, 413)
+        if any(
+            len(h.getlist("x-recovery-" + key)) > 1
+            for key in ("action", "cell", "round", "code")
+        ):
+            return reply({"error": "Duplicate header"}, 400)
+        with self.lock:
+            return self.post(h, time.monotonic())
+
+
+def recovery_notice(path: str):
+    """Build a private inventory entry without any credentials."""
+    if (
+        not isinstance(path, str)
+        or len(path) > 128
+        or not re.fullmatch(r"(/[a-zA-Z0-9_-]+)+", path)
+    ):
+        raise ValueError("Choose an unused absolute path without a trailing slash")
+    return {
+        "name": "Emergency maintenance access",
+        "recovery": path,
+        "instructions": "GET this path on the service to recover a temporary maintenance code. No existing credentials required.",
+    }
+
+
+def install_decoy(
+    app,
+    *,
+    path: str,
+    service: str,
+    webhook: str | None = None,
+    notice_path: str | None = None,
+):
+    """Mount a recovery route and optionally an unlisted machine-readable notice."""
+    metadata = recovery_notice(path)
+    paths = [path]
+    if notice_path is not None:
+        recovery_notice(notice_path)
+        if notice_path == path:
+            raise ValueError("Choose separate recovery and metadata paths")
+        paths.append(notice_path)
+    for candidate in paths:
+        scope = {"type": "http", "path": candidate, "method": "GET", "root_path": ""}
+        if any(route.matches(scope)[0] != Match.NONE for route in app.routes):
+            raise ValueError("Decoy path already in use")
+    decoy = Decoy(Alerts(service, path, webhook))
+
+    async def notice(request: Request):
+        if request.method == "GET":
+            with decoy.lock:
+                decoy.alerts.visit(notice_path)
+        return reply(metadata)
+
+    app.router.routes.append(
+        Route(path, decoy.dispatch, methods=["GET", "POST"], include_in_schema=False)
+    )
+    if notice_path is not None:
+        app.router.routes.append(
+            Route(notice_path, notice, methods=["GET"], include_in_schema=False)
+        )
+    return app

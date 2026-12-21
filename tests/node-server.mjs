@@ -1,9 +1,13 @@
 import {createServer} from "node:http";
-import {protect} from "@paxarc/basic";
+import {installDecoy, recoveryNotice} from "@paxarc/basic";
 
-const arcade = protect({repo: "test/fixture"});
-const server = createServer((req, res) => arcade(req, res, () => {
-  res.statusCode = 202;
-  req.pipe(res);
+const {recovery: path} = recoveryNotice("/fixture-only");
+const decoy = installDecoy({path, noticePath: "/fixture-metadata", service: "fixture"});
+const server = createServer((req, res) => decoy(req, res, () => {
+  if (req.url === "/health") res.writeHead(200).end("ok");
+  else if (req.url === path + "2") {
+    res.statusCode = 202;
+    req.pipe(res);
+  } else res.writeHead(404).end();
 }));
 server.listen(0, "127.0.0.1", () => console.log(server.address().port));

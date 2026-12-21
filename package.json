@@ -1,7 +1,7 @@
 {
   "name": "@paxarc/basic",
-  "version": "0.3.0-alpha.2",
-  "description": "AI Distraction for JavaScript. Eight decoy games with first-move alerts.",
+  "version": "0.4.0-alpha.1",
+  "description": "AI Distraction for JavaScript. A server-side decoy with private discovery and canary alerts.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": "./sdk/js/index.js",
@@ -10,7 +10,6 @@
     "paxarc/ui",
     "SECURITY.md",
     "serve.mjs",
-    "ARCADE.md",
     "ARCHITECTURE.md"
   ],
   "engines": {

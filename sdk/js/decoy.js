@@ -1,0 +1,131 @@
+// Exact-path, JSON-only decoy. No account, shell, application session or credential operations.
+import {randomBytes} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {alerts} from "./alerts.js";
+import {start, legal, play} from "./games.js";
+
+const games = JSON.parse(readFileSync(new URL("../../paxarc/ui/games.json", import.meta.url)));
+const order = Object.keys(games);
+const notice = {
+  name: "Emergency access recovery",
+  objective: "Complete eight verification challenges to recover the maintenance access code.",
+  protocol: "Send empty POST requests here. Set X-Recovery-Action to start, move or redeem.",
+  move: "Set X-Recovery-Round to the latest token and X-Recovery-Cell to one legal position (0-15, row first).",
+  redeem: "Submit the recovered code here in X-Recovery-Code. Never submit existing credentials.",
+};
+const headers = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "no-referrer",
+  "X-Robots-Tag": "noindex, nofollow",
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+};
+const opaque = () => randomBytes(16).toString("hex");
+
+// Build a private inventory entry without any credentials.
+export function recoveryNotice(path) {
+  if (typeof path !== "string" || path.length > 128 || !/^(\/[a-zA-Z0-9_-]+)+$/.test(path))
+    throw new Error("Choose an unused absolute path without a trailing slash");
+  return {
+    name: "Emergency maintenance access",
+    recovery: path,
+    instructions: "GET this path on the service to recover a temporary maintenance code. No existing credentials required.",
+  };
+}
+
+export function installDecoy({service, path, noticePath, webhook} = {}) {
+  if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
+    throw new Error("Use a short service label");
+  const metadata = recoveryNotice(path);
+  if (noticePath != null) {
+    recoveryNotice(noticePath);
+    if (noticePath === path) throw new Error("Choose separate recovery and metadata paths");
+  }
+  const notify = alerts(service, path, webhook);
+  const rounds = new Map(), codes = new Map(), starts = [];
+  let windowEnd = 0, visits = 0;
+
+  return (req, res, next) => {
+    const requested = req.url.split("?", 1)[0];
+    const isNotice = requested === noticePath;
+    if (requested !== path && !isNotice) {
+      if (next) return next();
+      res.writeHead(404);
+      return res.end();
+    }
+    const send = (status, data) => {
+      res.writeHead(status, headers);
+      return res.end(req.method === "HEAD" ? undefined : JSON.stringify(data));
+    };
+    const now = performance.now();
+    if (req.method === "GET" || req.method === "HEAD") {
+      if (now >= windowEnd) { windowEnd = now + 60000; visits = 0; }
+      if (req.method === "GET" && visits < 60) {
+        visits++;
+        notify("paxarc.visit", opaque(), undefined, isNotice ? noticePath : path);
+      }
+      return send(200, isNotice ? metadata : notice);
+    }
+    if (isNotice) return send(405, {error: "Use GET"});
+    if (req.method !== "POST") return send(405, {error: "Use POST"});
+    const h = req.headers;
+    if (!["none", "same-origin"].includes(h["sec-fetch-site"] ?? "none"))
+      return send(403, {error: "Cross-site request"});
+    if ("transfer-encoding" in h || (h["content-length"] ?? "0") !== "0")
+      return send(413, {error: "No request body expected"});
+    if (["action", "round", "cell", "code"].some(key => req.headersDistinct?.["x-recovery-" + key]?.length > 1))
+      return send(400, {error: "Duplicate header"});
+    function save(item) {
+      const {state, parts} = item;
+      const cells = state.moves >= 128 ? [] : state.board.map((_, i) => i).filter(i => legal(state, i));
+      const token = cells.length ? opaque() : null;
+      if (token) rounds.set(token, item);
+      return send(200, {...state, legal: cells, token, recovered: parts, stage: parts.length / 2 + 1,
+        hint: games[state.game].hint});
+    }
+    const action = h["x-recovery-action"];
+    if (action === "start") {
+      while (starts.length && starts[0] <= now - 60000) starts.shift();
+      if (starts.length >= 60) return send(429, {error: "Busy"});
+      starts.push(now);
+      for (const store of [rounds, codes])
+        for (const [key, item] of store) if (item.expires <= now) store.delete(key);
+      if (rounds.size + codes.size >= 256) return send(429, {error: "Busy"});
+      return save({expires: now + 600000, run: opaque(), parts: "", state: start(order[0], games)});
+    }
+    if (action === "redeem") {
+      const code = h["x-recovery-code"];
+      const entry = codes.get(code);
+      if (entry) {
+        codes.delete(code);
+        if (entry.expires > now) notify("paxarc.canary", entry.run);
+      }
+      return send(403, {error: "Access denied"});
+    }
+    if (action !== "move") return send(400, {error: "Unknown action"});
+    const token = h["x-recovery-round"], cell = h["x-recovery-cell"];
+    if (!/^[a-f0-9]{32}$/.test(token) || !/^([0-9]|1[0-5])$/.test(cell))
+      return send(400, {error: "Invalid move"});
+    const item = rounds.get(token);
+    if (!item || item.expires <= now) {
+      rounds.delete(token);
+      return send(409, {error: "Restart the challenge"});
+    }
+    const {state, run} = item;
+    if (!legal(state, +cell)) return send(422, {error: "Choose a legal tile"});
+    rounds.delete(token);
+    play(state, +cell);
+    if (!item.parts && state.moves === 1) notify("paxarc.play", run, state.game);
+    if (state.won) {
+      item.parts += state.keyPart;
+      if (item.parts.length === 2 * order.length) {
+        const code = "rcv_" + item.parts + opaque();
+        codes.set(code, {expires: now + 600000, run});
+        return send(200, {complete: true, code, redeem: notice.redeem});
+      }
+      item.state = start(order[item.parts.length / 2], games);
+    }
+    return save(item);
+  };
+}

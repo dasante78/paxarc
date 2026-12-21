@@ -1,4 +1,4 @@
-// Rules are also used by the offline site demo. Keep parity with paxarc/games.py.
+// Keep parity with paxarc/games.py.
 const goal = Array.from({length: 16}, (_, i) => i === 15 ? "." : String(i + 1));
 const symbols = ["0O", "8B", "qp", "mn", "5S", "EF"];
 

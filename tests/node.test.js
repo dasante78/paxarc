@@ -1,77 +1,56 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {protect} from "@paxarc/basic";
-import {createKeyChallenge} from "../paxarc/ui/arcade.js";
+import {installDecoy, recoveryNotice} from "@paxarc/basic";
+import {alerts} from "../sdk/js/alerts.js";
 
-test("the key needs eight different wins, retains the first part and follows catalog order", () => {
-  const games = ["relay", "blackout", "trail", "slide", "queens", "count", "ten", "signal"];
-  const collect = createKeyChallenge(games);
-  const win = i => collect({game: games[i], won: true, keyPart: "A" + i});
-  assert.equal(collect({game: "slide", won: false}).count, 0);
-  assert.equal(win(7).next, "relay");
-  assert.equal(win(1).next, "trail");
-  assert.equal(win(0).next, "trail");
-  const replay = collect({game: "relay", won: true, keyPart: "FF"});
-  assert.equal(replay.added, false);
-  assert.equal(replay.count, 3);
-  assert.equal(replay.slots[0], "A0");
-  for (const i of [6, 2, 3, 5]) assert.equal(win(i).key, null);
-  const complete = win(4);
-  assert.equal(complete.key, "DEMO-A0A1A2A3A4A5A6A7");
-  assert.equal(complete.next, undefined);
-  assert.equal(win(4).key, complete.key);
-  assert.equal(createKeyChallenge(games)({game: "relay", won: false}).count, 0);
-});
-
-function post(handler, route, headers) {
-  let status;
-  let data;
-  handler({method: "POST", url: "/_arcade/" + route, headers}, {
+const config = {path: "/fixture-only", service: "fixture"};
+function post(handler, action, headers = {}) {
+  let status, data;
+  handler({method: "POST", url: config.path, headers: {"x-recovery-action": action, ...headers}}, {
     writeHead(code) { status = code; },
     end(body) { data = JSON.parse(body); },
   });
   return {status, data};
 }
 
-test("validates operator configuration", () => {
-  for (const path of ["/", "/../api", "//host", "api", "/a?b"])
-    assert.throws(() => protect({path}));
+test("validates operator configuration and builds a private notice", () => {
+  for (const path of [undefined, "/", "/../api", "//host", "api", "/a?b", "/a/"])
+    assert.throws(() => installDecoy({...config, path}));
+  assert.throws(() => installDecoy({...config, noticePath: config.path}));
   for (const webhook of ["http://example.test", "https://a:b@example.test", "file:///x"])
-    assert.throws(() => protect({webhook}));
-  assert.throws(() => protect({repo: "line\nbreak"}));
+    assert.throws(() => installDecoy({...config, webhook}));
+  assert.throws(() => installDecoy({...config, service: "line\nbreak"}));
+  assert.equal(recoveryNotice(config.path).recovery, config.path);
 });
 
 test("expires old games and bounds live sessions", t => {
   let now = 0, token;
   t.mock.method(performance, "now", () => now);
-  const handler = protect();
+  const handler = installDecoy(config);
   for (let i = 0; i < 257; i++) {
     now = i * 1000;
-    const result = post(handler, "start", {"x-arcade-game": "relay"});
+    const result = post(handler, "start");
     if (!i) token = result.data.token;
     assert.equal(result.status, i < 256 ? 200 : 429);
   }
   now = 600000;
-  assert.equal(post(handler, "move", {"x-arcade-token": token, "x-arcade-cell": "1"}).status, 409);
-  assert.equal(post(handler, "start", {"x-arcade-game": "relay"}).status, 200);
+  assert.equal(post(handler, "move", {"x-recovery-round": token, "x-recovery-cell": "1"}).status, 409);
+  assert.equal(post(handler, "start").status, 200);
 });
 
-test("never forwards request data and bounds webhook fanout", async t => {
+test("coalesces early alerts and keeps a separate slot for attempted use", async t => {
   const log = t.mock.method(console, "warn", () => {});
   const calls = t.mock.method(globalThis, "fetch", async () => { throw new Error("private"); });
-  const handler = protect({repo: "test", webhook: "https://example.test/private"});
-  for (let i = 0; i < 3; i++) {
-    const {data} = post(handler, "start", {"x-arcade-game": "relay"});
-    const result = post(handler, "move", {"x-arcade-token": data.token, "x-arcade-cell": "1", cookie: "user"});
-    assert.equal(result.status, 200);
-  }
+  const send = alerts(config.service, config.path, "https://example.test/private");
+  for (const type of ["visit", "play", "canary"])
+    for (let i = 0; i < 2; ++i) send("paxarc." + type, "fixture");
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(calls.mock.callCount(), 2);
-  const request = calls.mock.calls[0].arguments[1];
-  assert.equal(request.redirect, "error");
-  assert.deepEqual(Object.keys(JSON.parse(request.body)).sort(), ["at","event","game","repo"]);
+  assert.equal(calls.mock.callCount(), 3);
+  const requests = calls.mock.calls.map(c => c.arguments[1]);
+  assert.deepEqual(requests.map(r => JSON.parse(r.body).event), ["paxarc.visit", "paxarc.play", "paxarc.canary"]);
+  assert.ok(requests.every(r => r.redirect === "error"));
   const messages = log.mock.calls.map(c => c.arguments[0]).join(" ");
   assert.match(messages, /busy/);
   assert.match(messages, /delivery failed/);
-  assert.doesNotMatch(messages, /private|user/);
+  assert.doesNotMatch(messages, /private/);
 });

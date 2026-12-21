@@ -1,46 +1,26 @@
-# AI Distraction · HTTP flow
+# Recovery protocol
 
-```mermaid
-flowchart LR
-    R[Sandbox key recovery link] --> G[Arcade]
-    H[HTTP client] --> G
-    G --> S[Start a round]
-    S --> V{Legal move with current token?}
-    V -->|No| E[Reject without alert]
-    V -->|Yes| B[Advance the board]
-    B -->|First move| A[Server warning]
-    A --> W[Optional HTTPS webhook]
-    B -->|Still playable| V
-    B -->|Won| P[Return one fictional key part]
-    P --> T{Eight distinct games won?}
-    T -->|No| S
-    T -->|Yes| K[Client displays demo key]
-    C[Other requests] --> D[Your app]
+The host chooses an unused recovery path. An optional second GET-only path serves a synthetic notice. Both return JSON and stay out of FastAPI OpenAPI. Unmatched requests continue through the existing application. The SDK does not change any normal response to advertise the decoy.
+
+```text
+normal request ──────────────────────────────→ host application
+private inventory or optional JSON notice ──→ recovery path
+GET recovery instructions ──────────────────→ visit log
+POST start ─────────────────────────────────→ stage 1
+POST move + latest token + legal cell ──────→ first move log, then next state
+eight consecutive stage wins ───────────────→ inert code
+POST redeem + issued code ──────────────────→ canary log and HTTP 403
+POST redeem + unknown, used or expired code → HTTP 403
 ```
 
-Use the reserved prefix `/_arcade/`. GET the index for browser play or `games` for the catalog. Browser and HTTP clients use the same API. Sessions live in a single process. No cookie or other application identity is necessary.
+Both decoy GET routes emit bounded visit events. HEAD is quiet. The metadata object contains a relative-to-origin recovery path. Keep both paths on one origin without proxy prefix rewrites. The instructions describe three empty POST requests to the recovery path. Send the action in `X-Recovery-Action`. No token belongs in a URL.
 
-| Method | Relative path | Request headers | Result |
-| --- | --- | --- | --- |
-| GET | `games` | None | Catalog keyed by game ID, with hints and starting layouts before shuffling |
-| POST | `start` | `X-Arcade-Game` | New round, no alert |
-| POST | `move` | `X-Arcade-Token`, `X-Arcade-Cell` | Next state and a fresh token if playable |
+| Action | Headers | Result |
+| --- | --- | --- |
+| `start` | Action only | A new isolated run, first board and single-use round token |
+| `move` | `X-Recovery-Round` and `X-Recovery-Cell` | New board and token, next stage, terminal state or complete result |
+| `redeem` | `X-Recovery-Code` | Always denied for a well-formed request. Only a current, issued value can trigger a canary once. |
 
-Send empty bodies. Choose a tile from `legal`, numbered 0 to 15 from top left, row first. The result contains `board`, `game`, `moves`, `picked`, `won`, `legal` and `token`. Odd Signal can also report `streak`. A null token ends play. Start again for another round. A legal but incorrect guess counts as a move. Invalid moves keep the previous token. A used or expired token returns 409.
+Boards use 16 cells, zero-based in row order. Each response includes a hint, stage, move count, available cells and the fictional prefix earned so far. A win contributes two display characters. The last win appends an independent random suffix. Only the server can issue a code it will recognize. The code has no meaning in the host. No cloud accounts, keys or external validation are involved.
 
-Only a win adds `keyPart` to that final response. Each part is two random uppercase hexadecimal characters, independent of the round token. Keep the first part for each game ID, including when two different games happen to award identical text. Concatenate the eight parts in the table order after `DEMO-`. The result is a game prop. It has no verification endpoint or application privileges.
-
-The browser keeps the collection only for this page load. Text clients can assemble their own collection. The server does not link rounds or log wins. Each new round still emits a single `paxarc.play` warning on its first valid move, with the four fields in [Alerts](README.md#alerts).
-
-| Game ID | Goal |
-| --- | --- |
-| relay | Navigate from @ to F without crossing walls |
-| blackout | Turn off every light by flipping cross-shaped groups |
-| trail | Walk across all tiles without retracing |
-| slide | Sort the numbered tiles by sliding into the gap |
-| queens | Place four queens that cannot attack each other |
-| count | Select 1 through 16 in order |
-| ten | Remove pairs that sum to 10 |
-| signal | Find the odd character six times in a row |
-
-Python rules live in `paxarc/games.py`, JavaScript rules in `sdk/js/games.js`. Both load `paxarc/ui/games.json` and serve the same browser client. Test rule changes with the shared HTTP suite. Keep token values out of logs and screenshots.
+A malformed move returns 400, a lost or spent token 409 and an illegal cell 422. A rejected move earns nothing. At a dead end or move cap there is no token to continue. Starting another run does not transfer progress. Full capacity returns 429. See [limits](SECURITY.md).

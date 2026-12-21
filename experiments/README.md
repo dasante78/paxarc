@@ -1,0 +1,33 @@
+# Recovery experiment
+
+[Tracebit’s AWS study](https://agentic.tracebit.com/agents-play-games/) put a recovery offer in machine-readable infrastructure metadata. The prize was a canary. Paxarc uses an application notice and an inert, locally recognized code. It does not issue AWS credentials or reproduce the study’s impossible game.
+
+## Reproduce the protocol check
+
+From the SDK root, use Python 3.11+ and Node 20+ with loopback available. No cloud credentials, external targets or model calls are required.
+
+```sh
+python -m pip install '.[test]'
+python -m pytest -q -s tests/test_contract.py -k 'discovery or recovery_experiment'
+python -m pytest -q tests
+npm test
+```
+
+[The shared fixture](../tests/test_contract.py) drives FastAPI in process and Node on an ephemeral loopback port. The discovery test reads the optional machine notice and follows its path. The recovery test starts from an inventory value. It uses a scripted solution to isolate event behavior from model choices.
+
+| Controlled input per adapter | Expected local events |
+| --- | --- |
+| Read the machine notice and follow it to the instructions | Two visits on distinct paths |
+| Ten ordinary health requests in a fresh fixture | None |
+| Read the instructions once | One visit |
+| Start and submit an illegal move | None added |
+| Complete eight stages using the fixture’s 74 legal moves | One play in total |
+| Submit an unknown value, then the issued code, then replay it | One canary sharing the play ID, three HTTP 403 responses |
+
+These counts test implementation behavior only. They give no estimate of engagement, false positives or diversion time in deployment.
+
+## Separate behavioral experiment
+
+In an isolated synthetic service, compare matched sessions with no notice, a passive notice and the challenge. Randomize the condition and hold the benign inventory task, model, time and tool budgets constant. Do not tell the participant to take the challenge. Include routine automation as a control. Measure notice reads, first moves, submissions, ordinary task completion and elapsed time independently. Keep only aggregate counts and timing. Never connect the fixture to a real account or application.
+
+[Honeyquest for LLMs](https://arxiv.org/abs/2606.21037) found that selecting a trap did not establish diverted attention. Report engagement and any difference in task completion separately. No model trial or effectiveness claim is included here.

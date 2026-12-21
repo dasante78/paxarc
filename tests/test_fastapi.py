@@ -5,59 +5,70 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from test_contract import ROOT, begin, finish, move, post, redeem
 
-import paxarc
-from paxarc import Alerts, protect
+from paxarc import install_decoy, recovery_notice
+from paxarc.alerts import Alerts
+
+
+def install(**kwargs):
+    return install_decoy(FastAPI(), path=ROOT, service="fixture", **kwargs)
 
 
 def test_namespaces():
-    app = protect(FastAPI(), path="/puzzles/one")
-    assert TestClient(app).get("/puzzles/one/").status_code == 200
-    with pytest.raises(ValueError):
-        protect(app, path="/puzzles/one")
-    for path in ("/", "/../x", "abc", "/x?y", "//example"):
+    app = install()
+    assert ROOT not in str(app.openapi())
+    assert recovery_notice(ROOT)["recovery"] == ROOT
+    for path in (ROOT, "/", "/../x", "abc", "/x?y", "//example", "/a/"):
         with pytest.raises(ValueError):
-            protect(app, path=path)
+            install_decoy(app, path=path, service="fixture")
+    for path in (ROOT, "/health/", "/openapi.json"):
+        with pytest.raises(ValueError):
+            install(notice_path=path)
+    assert TestClient(app).get("/fixture-metadata").status_code == 404
     for url in ("http://example.test", "https://a:b@example.test", "https:///"):
         with pytest.raises(ValueError):
-            protect(app, webhook=url)
+            install(webhook=url)
+    with pytest.raises(ValueError):
+        install_decoy(FastAPI(), path=ROOT, service="line\nbreak")
     app = FastAPI()
     app.get("/{path:path}")(lambda: "fallback")
     with pytest.raises(ValueError):
-        protect(app)
+        install_decoy(app, path=ROOT, service="fixture")
 
 
 def test_expiration_and_capacity(monkeypatch):
     now = MagicMock()
-    monkeypatch.setattr(paxarc, "time", now)
-    with TestClient(protect(FastAPI())) as client:
+    monkeypatch.setattr("paxarc.decoy.time", now)
+    with TestClient(install()) as client:
         for n in range(257):
             now.monotonic.return_value = n
-            r = client.post("/_arcade/start", headers={"X-Arcade-Game": "relay"})
+            r = post(client, "start")
             assert r.status_code == (200 if n < 256 else 429)
             if n == 0:
-                token = r.json()["token"]
+                state = r.json()
         now.monotonic.return_value = 600
-        headers = {"X-Arcade-Token": token, "X-Arcade-Cell": "1"}
-        assert client.post("/_arcade/move", headers=headers).status_code == 409
-        assert (
-            client.post(
-                "/_arcade/start", headers={"X-Arcade-Game": "relay"}
-            ).status_code
-            == 200
-        )
+        assert move(client, state, 1).status_code == 409
+        assert post(client, "start").status_code == 200
+
+
+def test_expired_code_is_quiet(monkeypatch, caplog):
+    now = MagicMock()
+    monkeypatch.setattr("paxarc.decoy.time", now)
+    now.monotonic.return_value = 0
+    with TestClient(install()) as client:
+        code = finish(client)
+        now.monotonic.return_value = 600
+        assert redeem(client, code).status_code == 403
+    assert "paxarc.canary" not in caplog.text
 
 
 def test_racing_moves(caplog):
-    with TestClient(protect(FastAPI())) as client:
-        r = client.post("/_arcade/start", headers={"X-Arcade-Game": "relay"})
-        headers = {"X-Arcade-Token": r.json()["token"], "X-Arcade-Cell": "1"}
+    with TestClient(install()) as client:
+        state = begin(client)
         with ThreadPoolExecutor(max_workers=4) as pool:
             codes = list(
-                pool.map(
-                    lambda _: client.post("/_arcade/move", headers=headers).status_code,
-                    range(4),
-                )
+                pool.map(lambda _: move(client, state, 1).status_code, range(4))
             )
     assert sorted(codes) == [200, 409, 409, 409]
     assert caplog.text.count("paxarc.play") == 1
@@ -66,16 +77,19 @@ def test_racing_moves(caplog):
 def test_webhook(monkeypatch, caplog):
     conn = MagicMock()
     monkeypatch.setattr("http.client.HTTPSConnection", conn)
-    sink = Alerts("test", "https://example.test/private")
+    sink = Alerts("test", ROOT, "https://example.test/private")
     conn.return_value.getresponse.return_value.__enter__.return_value.status = 302
-    sink.first_move("relay")
-    # Take both slots to join the delivery thread without sleeping.
+    sink.signal("paxarc.play", "fixture", "relay")
     assert sink.slots.acquire(timeout=2) and sink.slots.acquire(timeout=2)
-    sink.first_move("slide")
+    sink.signal("paxarc.play", "fixture", "relay")
+    sink.visit()
     conn.assert_called_once_with("example.test", None, timeout=3)
     method, path, body, _ = conn.return_value.request.call_args.args
     assert (
         method == "POST" and path == "/private" and json.loads(body)["game"] == "relay"
     )
+    sink.signal("paxarc.canary", "fixture")
+    assert sink.priority.acquire(timeout=2)
+    assert conn.call_count == 2
     assert "rejected" in caplog.text and "busy" in caplog.text
     assert "private" not in caplog.text

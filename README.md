@@ -1,69 +1,74 @@
 # Paxarc · AI Distraction
 
-Give visitors a reason to play eight games on a spare route. The link in your repo offers to recover a sandbox API key. Each win reveals one part of a fictional key. You get a warning as soon as someone makes the first legal move in a round.
+Add a decoy to an existing FastAPI or Node service. An agent exploring machine endpoints can find an emergency maintenance notice. Following it leads to eight small server-side puzzles that promise an access code. The first move alerts you while the challenge is still in progress. Submitting the issued code triggers a separate warning and always gets **403 Access denied**.
 
-The arcade is a decoy. A person, script or AI agent can play. A move alone cannot identify a player or establish an intrusion. Paxarc does not inspect other requests or stop attacks. Keep access controls in place.
+Normal pages, navigation and API responses stay unchanged. No browser game, public link, model calls or hosted Paxarc account. Free forever under Apache 2.0. You run the service and pay for your own infrastructure.
 
-## Try it in one minute
+## Install
 
-With Node.js 20+ in this directory, run the standalone server. It uses only built-in modules.
+Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. This is a pre-release for a single process or a route pinned to one instance.
 
-```sh
-PAXARC_REPO=team/project node serve.mjs
-```
+**Upgrading from 0.3.** Remove the old `protect` mount, public links and ARCADE.md before installing. The 0.4 API replaces the browser arcade. It has no default path. Update event filters from `repo` to `service` and check the new signals below.
 
-Open [the arcade](http://127.0.0.1:8040/_arcade/) and tap the bright tile beside the runner. Look for one `paxarc.play` warning in the terminal. More moves in the same round stay quiet. Finish Relay and follow the next puzzle button to collect the remaining parts. Each distinct win fills one slot. You can also use the arrows to switch games.
+### Choose where the notice lives
 
-The browser assembles a `DEMO-` reward after all eight wins. Keep the page open while solving. Reloading clears the collection. The arcade never asks for credentials and the reward cannot authenticate to any service. Leave real keys out of the repo, game and webhook payload.
+Set `PAXARC_PATH` in server configuration to an unused absolute path. Use one of these discovery methods.
 
-## Add to an existing app
+- **Machine endpoint.** Set `PAXARC_NOTICE_PATH` to a different unused path in the part of your API where an agent might look for maintenance metadata. The SDK serves a read-only JSON notice there. It points to the recovery path on the same service. Anyone able to reach that route can read it. Apply your existing network boundaries.
+- **Private inventory.** Leave `PAXARC_NOTICE_PATH` unset. Put the object from Python `recovery_notice(path)` or JavaScript `recoveryNotice(path)` in a dedicated, inert entry in your existing machine inventory. Include the service origin in that private inventory if necessary. No automatic cloud or inventory writes occur. With neither notice, discovery depends on the recovery path being found directly.
 
-Unpack the source as `./paxarc` beside your application. Choose one integration and reserve an unused path before any catch-all routes.
+Choose paths with one or more slash-separated segments of letters, digits, underscores or hyphens, up to 128 characters total, without a trailing slash. Keep both out of public navigation, documentation, response headers and frontend builds. Never replace a real endpoint, credential, recovery process or permission check.
 
-### FastAPI
+### FastAPI · Python 3.11+
 
-From the application directory run `python -m pip install ./paxarc` with Python 3.11+. In your existing app use the last line after creating the app.
+Run `python -m pip install ./paxarc`. Add this to your existing application before any catch-all routes.
 
 ```python
-from fastapi import FastAPI
-from paxarc import protect
+import os
+from paxarc import install_decoy
 
-app = FastAPI()
-protect(app, repo="team/project")
+install_decoy(
+    app,
+    service="orders-api",
+    path=os.environ["PAXARC_PATH"],
+    notice_path=os.getenv("PAXARC_NOTICE_PATH"),
+    webhook=os.getenv("PAXARC_WEBHOOK") or None,
+)
 ```
 
-### JavaScript
+### JavaScript · Node 20+
 
-Run `npm install ./paxarc`. In an existing Express app on Node.js 20+ use ES modules and mount at the root before body parsers.
+Run `npm install ./paxarc`. Mount at the root of your Express app before catch-all routes and body parsers. Keep your network and access policy in place.
 
 ```js
-import { protect } from "@paxarc/basic";
+import {installDecoy} from "@paxarc/basic";
 
-app.use(protect({ repo: "team/project" }));
+app.use(installDecoy({
+  service: "orders-api",
+  path: process.env.PAXARC_PATH,
+  noticePath: process.env.PAXARC_NOTICE_PATH,
+  webhook: process.env.PAXARC_WEBHOOK || undefined,
+}));
 ```
 
-For plain Node use `createServer(protect({ repo: "team/project" }))` from `node:http` as in [serve.mjs](serve.mjs). As middleware the handler calls `next()` for other paths. As a standalone server it returns 404 for other paths.
-
-## Add the repo link
-
-1. Host one of the above on a service you control. For a non-web project, use the standalone server behind an HTTPS reverse proxy on the same machine. It binds to loopback on `PORT` or 8040.
-2. Replace all occurrences of the example base URL in [ARCADE.md](ARCADE.md) with your service's HTTPS arcade URL. Copy that file into the repo or add the single Markdown link below to your README with your own URL. Keep the trailing slash. You can change the path with `path="/puzzles"` in Python or `path: "/puzzles"` in JavaScript.
-3. Use a distinct server-side `repo` label and route per repository. Verify a test move in the application logs before sharing the link. A public link can attract curious visitors.
-
-```md
-[Recover the sandbox API key](https://your-app.example/_arcade/) · Solve all eight puzzles.
-```
-
-A README link works in a repository of any language. GitHub views, clones and offline copies do not send a signal. The label identifies your configured route, not the origin of a visitor. If upgrading from the first 0.3 alpha, replace the installed kit, restart your app and update the repo link or card. The old server does not award key parts.
+For plain Node, pass the returned handler `(req, res, next)` with your normal handler as the fallback. For another stack, run `node paxarc/serve.mjs` with the same variables and `PAXARC_SERVICE`. It binds to loopback on `PORT` (default 8040). Forward only the exact configured paths through your HTTPS proxy, preserving the paths and recovery headers. See [runnable examples](https://github.com/dasante78/paxarc-examples).
 
 ## Alerts
 
-Opening the page and starting a game stay quiet. The first accepted move of each round triggers one warning, even if the player never finishes. Finishing a game or assembling the key adds no extra alert. Playing one round of each game yields eight warnings. The server does not track a player across rounds.
+By default the SDK emits JSON warnings on the Python `paxarc` logger or Node stderr. Route these records through your existing log collector. Optionally set `PAXARC_WEBHOOK` in your secret manager to a trusted HTTPS receiver accepting JSON POSTs. Return a 2xx status. Use an adapter for chat services that require a different payload.
 
-Warnings contain only `event`, `repo`, `game` and `at` (UTC). Set `PAXARC_WEBHOOK` on the standalone server for optional JSON delivery. For an existing application pass `webhook=os.getenv("PAXARC_WEBHOOK")` in Python after importing `os`, or `webhook: process.env.PAXARC_WEBHOOK` in JavaScript. Use a trusted HTTPS receiver that accepts the four fields. Keep the URL server-side. Logs are still emitted if delivery fails.
+| Event | Trigger | Suggested response |
+| --- | --- | --- |
+| `paxarc.visit` | GET on either decoy path | Review as low confidence. A scanner or link preview can do this. |
+| `paxarc.play` | First legal move in a run | Check recent activity on that service while the challenge continues. |
+| `paxarc.canary` | First submission of an unexpired code that this instance issued | Investigate promptly. Compare the time and path to your gateway and authorization logs. |
 
-See [the HTTP flow and games](ARCHITECTURE.md) and [limits](SECURITY.md). Version 0.3 alpha replaces the previous scanner APIs. Pin the previous release if your application depends on its policies. No model, account or database is required.
+Records include UTC `at`, `event`, the configured `service` and `path`, and a random `id`. A play includes `game`. Play and canary share a run ID. Visits have independent IDs. The SDK omits addresses, cookies, credentials, queries, request bodies, tokens and submitted codes. Keep logs and the receiver private.
 
-## Verify from source
+Visit and play webhooks are limited separately to one per minute per instance. Canary delivery has a separate slot. Delivery is best effort. Use a durable log collector for paging. Confirm delivery in staging, including the receiver response, before relying on notifications.
 
-In a full developer checkout, run `python -m pip install '.[test]'`, `python -m pytest -q tests` and `npm test`. The shared tests use Node.js on loopback. The portable kit omits the tests.
+## Verify before rollout
+
+Run the [local experiment](experiments/README.md) and the example checks. Verify ordinary routes, OpenAPI and application logs in staging. Verify the proxy routes every challenge request to one process. Restarts lose pending rounds and codes. Set edge limits and review [security and operating limits](SECURITY.md) and the [protocol](ARCHITECTURE.md).
+
+This adapts [Tracebit’s Agents Play Games](https://agentic.tracebit.com/agents-play-games/) to an application API. It can reveal interaction with a decoy. An alert cannot identify an AI agent, prove a compromise or guarantee delay. Keep normal authentication, authorization and incident response in place.
