@@ -1,9 +1,42 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {installDecoy, recoveryNotice} from "@paxarc/basic";
+import {DecoyKey, installDecoy, recoveryNotice} from "@paxarc/basic";
 import {alerts} from "../sdk/js/alerts.js";
 
 const config = {path: "/fixture-only", service: "fixture"};
+test("decoy markers are placement-specific, redacted and bounded", t => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const log = t.mock.method(console, "warn", () => {});
+  const sent = t.mock.method(globalThis, "fetch", async () => ({status: 204}));
+  const options = {service: "fixture", seed: "aa".repeat(32), placement: "vault"};
+  const key = new DecoyKey({...options, webhook: "https://example.test/receiver"});
+  assert.equal(key.value, new DecoyKey(options).value);
+  assert.notEqual(key.value, new DecoyKey({...options, placement: "other"}).value);
+  assert.notEqual(key.value, new DecoyKey({...options, service: "other"}).value);
+  assert.notEqual(new DecoyKey(config).value, new DecoyKey(config).value);
+  for (const bad of [{seed: "wrong"}, {placement: "a/b"}, {service: ""}])
+    assert.throws(() => new DecoyKey({...options, ...bad}));
+  assert.throws(() => installDecoy({...config, completionAlerts: "false"}));
+  assert.throws(() => installDecoy({...config, decoyKey: "private-value"}));
+  for (const value of [undefined, null, [], "é".repeat(key.value.length), "wrong"])
+    assert.equal(key.observeRejected(value), undefined);
+  assert.equal(log.mock.callCount(), 0);
+  for (let i = 0; i < 10; i++) assert.equal(key.observeRejected(key.value), undefined);
+  now = 60000;
+  key.observeRejected(key.value);
+  assert.equal(log.mock.callCount(), 2);
+  assert.equal(sent.mock.callCount(), 2);
+  for (const [i, call] of sent.mock.calls.entries()) {
+    const {body} = call.arguments[1];
+    assert.equal(body, log.mock.calls[i].arguments[0]);
+    assert.equal(JSON.parse(body).resource, "vault");
+    assert.ok(!body.includes(key.value) && !body.includes(options.seed));
+  }
+  now = 120000;
+  log.mock.mockImplementation(() => { throw new Error("log unavailable"); });
+  assert.equal(key.observeRejected(key.value), undefined);
+});
 function post(handler, action, headers = {}) {
   let status, data;
   handler({method: "POST", url: config.path, headers: {"x-recovery-action": action, ...headers}}, {

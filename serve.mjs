@@ -1,11 +1,16 @@
 // Local process for an exact-path reverse proxy. No public discovery links.
 import {createServer} from "node:http";
-import {installDecoy} from "@paxarc/basic";
+import {DecoyKey, installDecoy} from "@paxarc/basic";
 
 const port = Number(process.env.PORT || 8040);
 const optionalFlag = value => value === undefined ? undefined : value === "1";
+const service = process.env.PAXARC_SERVICE || "local";
+const seed = process.env.PAXARC_DECOY_SEED;
 const handler = installDecoy({
-  service: process.env.PAXARC_SERVICE || "local",
+  service,
+  completionAlerts: process.env.PAXARC_COMPLETION_ALERTS === "1",
+  // The real service must observe rejected keys using this same seed and service.
+  decoyKey: seed === undefined ? undefined : new DecoyKey({service, seed}),
   path: process.env.PAXARC_PATH,
   timelines: process.env.PAXARC_TIMELINES === "1",
   changelog: process.env.PAXARC_CHANGELOG === "1",

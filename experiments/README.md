@@ -26,6 +26,17 @@ npm test
 
 These counts test implementation behavior only. They give no estimate of engagement, false positives or diversion time in deployment.
 
+## Completion and key alerts
+
+```sh
+python -m pytest -q tests -k 'completion or decoy_key'
+node --test tests/node.test.js
+```
+
+Both adapters finish the eight challenges with completion alerts enabled. Before redemption the local events are `paxarc.play` and `paxarc.complete`. Replaying the final move returns 409. Submitting the issued code twice adds exactly one `paxarc.canary`. All three events share a run ID. The original experiment above omits the new flags.
+
+A separate fixture reads the maintenance record, checks the synthetic key across both SDKs and submits it only to a local test handler. A valid fixture credential succeeds. Mistyped values and the marker receive the same 401. Two immediate marker attempts yield one independent `paxarc.decoy_key` record with no timeline or credential. Tests also check cooldown, label isolation, disabled behavior and redaction. No production accounts are involved.
+
 ## Check the optional paths
 
 ```sh

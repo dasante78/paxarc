@@ -11,10 +11,12 @@ GET retired path ─────────────────────
 POST, PUT, PATCH, DELETE on retired path ───→ ghost action log and HTTP 410
 GET inventory → two branches → four leaves → labyrinth logs
 GET fictional backup or export ─────────────→ visit log and inert ticket
+GET fictional maintenance key ──────────────→ visit log and inert API key
+host rejects key → observer matches marker ─→ separate placement alert
 POST verify + issued ticket ────────────────→ honeypot log and HTTP 403
 POST start ─────────────────────────────────→ stage 1
 POST move + latest token + legal cell ──────→ first move log, then next state
-eight consecutive stage wins ───────────────→ inert code
+eight consecutive stage wins ───────────────→ optional completion alert and inert code
 POST redeem + issued code ──────────────────→ canary log and HTTP 403
 POST redeem + unknown, used or expired code → HTTP 403
 logged event → optional timeline snapshot → JSON log and optional HTTPS webhook
@@ -46,6 +48,14 @@ inventory ─┬─ services  ─┬─ jobs      ──→ export ticket
 ```
 
 Labyrinth reads the seven records from the bundled JSON once at setup. Links only point to enabled records. With Honeypots alone, the two ticket links remain directly available without the inventory. A ticket record includes the same-origin validation path, instructions and a random ticket. Tickets and challenge codes use separate in-memory stores. A ticket never advances a puzzle or grants access. An attempted use links to its ticket read by a random server-side ID. Unrelated reads remain independent. Optional timelines group logged steps along the same decoy links.
+
+## Completion and decoy API keys
+
+When enabled, `paxarc.complete` fires on the last winning move, after the single-use token is consumed. It uses the existing play ID and extends the puzzle timeline. The subsequent code attempt remains a separate `paxarc.canary` event. A retry cannot finish the same run twice.
+
+Passing a DecoyKey adds a `links.key` entry pointing to `?record=key`. A GET logs a visit for resource `key` and serves the synthetic marker. HEAD is quiet. The marker is generated with the standard HMAC-SHA256 library using a dedicated random seed and the service and placement labels. The seed never appears in the response. This stable fictional value has no authorization function.
+
+Only the host's invalid-key branch calls the observer. It compares a fixed-length ASCII candidate locally and retains no submitted values. An exact match starts a separate `paxarc.decoy_key` log with the placement in `resource`, a new random ID, timestamp and service. No path, client identity or decoy timeline crosses into this event. The host denies access independently even if alert delivery fails.
 
 ## Changelog and retired routes
 

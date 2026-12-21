@@ -3,6 +3,7 @@ import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {records} from "./records.js";
 import {alerts} from "./alerts.js";
+import {DecoyKey} from "./keys.js";
 import {linked, splitRef} from "./timeline.js";
 import {start, legal, play} from "./games.js";
 
@@ -43,6 +44,7 @@ export function recoveryNotice(path) {
 export function installDecoy({
   service, path, noticePath, webhook, labyrinth = false, honeypots, honeytokens,
   changelog = false, ghostPaths = [], timelines = false,
+  completionAlerts = false, decoyKey,
 } = {}) {
   // Emit only the original event for installations using the old option.
   const legacy = honeytokens !== undefined;
@@ -51,6 +53,9 @@ export function installDecoy({
   if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
     throw new Error("Use a short service label");
   const metadata = recoveryNotice(path);
+  if (typeof completionAlerts !== "boolean") throw new TypeError("completionAlerts must be a boolean");
+  if (decoyKey !== undefined && !(decoyKey instanceof DecoyKey))
+    throw new TypeError("Use a DecoyKey instance, never a real API key");
   if (noticePath != null) {
     validatePath(noticePath);
     if (noticePath === path) throw new Error("Choose separate recovery and metadata paths");
@@ -65,10 +70,11 @@ export function installDecoy({
       throw new Error("Ghost paths must be distinct from all other decoy paths");
     ghosts.add(ghost);
   }
-  const slots = Number(labyrinth) + Number(honeypots) + Number(changelog) + (ghosts.size ? 2 : 0);
+  const slots = Number(labyrinth) + Number(honeypots) + Number(changelog) +
+    Number(completionAlerts) + (ghosts.size ? 2 : 0);
   const notify = alerts(service, path, webhook, slots, timelines);
-  const extra = labyrinth !== false || honeypots !== false || changelog ?
-    records(path, {labyrinth, honeypots, legacy, changelog, ghosts}, notify) : null;
+  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey ?
+    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey}, notify) : null;
   if (extra) metadata.links = extra.links;
   const instructions = extra ? {...notice, links: extra.links} : notice;
   const rounds = new Map(), codes = new Map(), starts = [];
@@ -174,6 +180,7 @@ export function installDecoy({
       item.parts += state.keyPart;
       if (item.parts.length === 2 * order.length) {
         const code = "rcv_" + item.parts + opaque();
+        if (completionAlerts) item.ref = notify("paxarc.complete", run, {}, item.ref);
         codes.set(code, {expires: now + 600000, run, ref: item.ref});
         return send(200, {complete: true, code, redeem: notice.redeem});
       }

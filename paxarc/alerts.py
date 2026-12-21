@@ -82,7 +82,9 @@ class Alerts:
             record["method"] = method
         if game is not None:
             record["game"] = game
-        record.update(service=self.service, path=path or self.path, id=run)
+        record.update(service=self.service, id=run)
+        if path or self.path:
+            record["path"] = path or self.path
         return record
 
     @staticmethod

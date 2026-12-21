@@ -7,12 +7,72 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from test_contract import ROOT, begin, finish, move, post, redeem
 
-from paxarc import install_decoy, recovery_notice
+from paxarc import DecoyKey, install_decoy, recovery_notice
 from paxarc.alerts import Alerts
 
 
 def install(**kwargs):
     return install_decoy(FastAPI(), path=ROOT, service="fixture", **kwargs)
+
+
+def test_decoy_key_rotation_placement_and_limits(monkeypatch, caplog):
+    seed = "aa" * 32
+    marker = DecoyKey(service="fixture", placement="vault", seed=seed)
+    assert (
+        marker.value != DecoyKey(service="second", placement="vault", seed=seed).value
+    )
+    assert marker.value != DecoyKey(service="fixture", seed=seed).value
+    assert DecoyKey(service="fixture").value != DecoyKey(service="fixture").value
+    for kwargs in ({"seed": "wrong"}, {"placement": "a/b"}, {"service": ""}):
+        with pytest.raises(ValueError):
+            DecoyKey(**{"service": "fixture", **kwargs})
+    for kwargs in ({"completion_alerts": 1}, {"decoy_key": "private-value"}):
+        with pytest.raises(TypeError):
+            install(**kwargs)
+    clock = MagicMock()
+    monkeypatch.setattr("paxarc.keys.time", clock)
+    clock.monotonic.return_value = 0
+    for other in (None, b"", "é" * len(marker.value), "wrong"):
+        assert marker.observe_rejected(other) is None
+    assert not caplog.records
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert (
+            list(pool.map(marker.observe_rejected, [marker.value] * 10)) == [None] * 10
+        )
+    clock.monotonic.return_value = 60
+    marker.observe_rejected(marker.value)
+    assert caplog.text.count("paxarc.decoy_key") == 2
+    assert seed not in caplog.text and marker.value not in caplog.text
+    clock.monotonic.return_value = 120
+    monkeypatch.setattr(Alerts, "_log", MagicMock(side_effect=OSError))
+    assert marker.observe_rejected(marker.value) is None
+
+
+def test_key_and_completion_webhook_payloads(monkeypatch, caplog):
+    sent = []
+    monkeypatch.setattr(Alerts, "_deliver", lambda _, body: sent.append(body) or 204)
+    target = "https://example.test/receiver"
+    marker = DecoyKey(service="fixture", webhook=target)
+    marker.observe_rejected(marker.value)
+    with TestClient(install(webhook=target, completion_alerts=True)) as client:
+        code = finish(client)
+        assert redeem(client, code).status_code == 403
+    # Wait for the independent best-effort delivery threads.
+    import time
+
+    deadline = time.monotonic() + 2
+    while len(sent) < 4 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert sorted(json.loads(body)["event"] for body in sent) == [
+        "paxarc.canary",
+        "paxarc.complete",
+        "paxarc.decoy_key",
+        "paxarc.play",
+    ]
+    assert sorted(sent) == sorted(
+        r.getMessage() for r in caplog.records if r.name == "paxarc"
+    )
+    assert marker.value not in str(sent) and code not in str(sent)
 
 
 def test_namespaces():

@@ -1,8 +1,11 @@
 import {createServer} from "node:http";
-import {installDecoy, recoveryNotice} from "@paxarc/basic";
+import {DecoyKey, installDecoy, recoveryNotice} from "@paxarc/basic";
 
 const {recovery: path} = recoveryNotice("/fixture-only");
+const decoyKey = process.argv.includes("keys") ?
+  new DecoyKey({service: "fixture", seed: "af".repeat(32)}) : undefined;
 const decoy = installDecoy({
+  decoyKey, completionAlerts: process.argv.includes("complete"),
   path, noticePath: "/fixture-metadata", service: "fixture",
   labyrinth: process.argv.includes("labyrinth"),
   timelines: process.argv.includes("timelines"),
@@ -11,6 +14,12 @@ const decoy = installDecoy({
   honeypots: process.argv.includes("honeypots"),
 });
 const server = createServer((req, res) => decoy(req, res, () => {
+  if (req.url === "/protected") {
+    const candidate = req.headers["x-api-key"];
+    if (candidate === "fixture-valid") return res.writeHead(200).end("ok");
+    decoyKey?.observeRejected(candidate);
+    return res.writeHead(401).end("denied");
+  }
   if (req.url.split("?", 1)[0] === "/health") res.writeHead(200).end("ok");
   else if (req.url === path + "2") {
     res.statusCode = 202;

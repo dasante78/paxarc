@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 
-from paxarc import install_decoy, recovery_notice
+from paxarc import DecoyKey, install_decoy, recovery_notice
 
 ROOT = recovery_notice("/fixture-only")["recovery"]
 GHOSTS = ("/fixture-v1/archive", "/fixture-v1/report")
@@ -30,6 +30,16 @@ def modes():
 
 def game_client(modes):
     app = FastAPI()
+    marker = DecoyKey(service="fixture", seed="af" * 32) if "keys" in modes else None
+
+    @app.get("/protected", include_in_schema=False)
+    async def protected(request: Request):
+        candidate = request.headers.get("x-api-key")
+        if candidate == "fixture-valid":
+            return Response("ok")
+        if marker:
+            marker.observe_rejected(candidate)
+        return Response("denied", status_code=401)
 
     @app.get("/health")
     async def health():
@@ -48,6 +58,8 @@ def game_client(modes):
             labyrinth="labyrinth" in modes,
             honeypots="honeypots" in modes,
             timelines="timelines" in modes,
+            completion_alerts="complete" in modes,
+            decoy_key=marker,
             changelog="changelog" in modes,
             ghost_paths=GHOSTS if "ghosts" in modes else (),
         )
@@ -131,7 +143,7 @@ def solve(state):
     return SOLUTIONS[game][state["moves"]]
 
 
-def finish(client):
+def finish(client, *, replay_final=False):
     state = begin(client)
     played = []
     parts = ""
@@ -151,6 +163,8 @@ def finish(client):
         assert response.status_code == 200
         if not moves:
             assert move(client, state, cell).status_code == 409
+        if replay_final and response.json().get("complete"):
+            assert move(client, state, cell).status_code == 409
         state = response.json()
         moves += 1
     assert played == [*SOLUTIONS, "count", "ten", "signal"]
@@ -162,6 +176,69 @@ def finish(client):
 
 def redeem(client, code):
     return post(client, "redeem", **{"X-Recovery-Code": code})
+
+
+@pytest.mark.parametrize("modes", [("complete",), ("complete", "timelines", "keys")])
+def test_completion_before_redemption(api, modes):
+    client, alerts = api
+    code = finish(client, replay_final=True)
+    assert [a["event"] for a in alerts()] == ["paxarc.play", "paxarc.complete"]
+    assert code not in str(alerts())
+    for _ in range(2):
+        assert redeem(client, code).status_code == 403
+    records = alerts()
+    assert [a["event"] for a in records] == [
+        "paxarc.play",
+        "paxarc.complete",
+        "paxarc.canary",
+    ]
+    assert len({a["id"] for a in records}) == 1
+    if "timelines" in modes:
+        assert len({a["timeline"]["id"] for a in records}) == 1
+        assert [a["timeline"]["total"] for a in records] == [1, 2, 3]
+    else:
+        assert all("timeline" not in a for a in records)
+    assert code not in str(records)
+
+
+@pytest.mark.parametrize(
+    "modes", [("keys",), ("keys", "timelines", "honeypots", "labyrinth", "changelog")]
+)
+def test_decoy_key_on_rejected_auth_only(api, modes):
+    client, alerts = api
+    notice = client.get("/fixture-metadata").json()
+    url = notice["links"]["key"]
+    assert client.head(url).status_code == 200
+    assert len(alerts()) == 1
+    response = client.get(url)
+    assert "no-store" in response.headers["cache-control"]
+    value = response.json()["api_key"]
+    assert re.fullmatch("mtk_[0-9a-f]{64}", value)
+    assert value == DecoyKey(service="fixture", seed="af" * 32).value
+    assert value not in str(notice) and "af" * 32 not in response.text
+    assert alerts()[-1]["resource"] == "key"
+    for candidate in ("fixture-valid", "wrong", value.upper(), value + "0", value[1:]):
+        res = client.get("/protected", headers={"X-API-Key": candidate})
+        assert res.status_code == (200 if candidate == "fixture-valid" else 401)
+    assert [a["event"] for a in alerts()] == ["paxarc.visit", "paxarc.visit"]
+    for _ in range(2):
+        denied = client.get("/protected", headers={"X-API-Key": value})
+        assert (denied.status_code, denied.text) == (res.status_code, res.text)
+    assert len(alerts()) == 3
+    match = alerts()[-1]
+    assert set(match) == {"event", "service", "resource", "id", "at"}
+    assert match["event"] == "paxarc.decoy_key" and match["resource"] == "maintenance"
+    assert not any(
+        s in str(alerts()) for s in (value, "af" * 32, "fixture-valid", "/protected")
+    )
+
+
+def test_decoy_key_disabled(api):
+    client, alerts = api
+    assert "api_key" not in client.get(ROOT + "?record=key").json()
+    value = DecoyKey(service="fixture", seed="af" * 32).value
+    assert client.get("/protected", headers={"X-API-Key": value}).status_code == 401
+    assert all(a["event"] != "paxarc.decoy_key" for a in alerts())
 
 
 def test_discovery(api):

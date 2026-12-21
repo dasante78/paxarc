@@ -13,6 +13,7 @@ from starlette.routing import Match, Route
 
 from .alerts import Alerts
 from .games import GAMES, legal, play, start
+from .keys import DecoyKey
 from .records import Records
 from .timeline import linked, split_ref
 
@@ -38,8 +39,9 @@ def reply(data, code=200):
 
 
 class Decoy:
-    def __init__(self, alerts, records):
+    def __init__(self, alerts, records, *, completion_alerts=False):
         self.records = records
+        self.completion_alerts = completion_alerts
         self.notice = {**NOTICE, "links": records.links} if records else NOTICE
         self.alerts = alerts
         self.lock = threading.Lock()
@@ -98,6 +100,8 @@ class Decoy:
             parts += state["keyPart"]
             if len(parts) == 2 * len(ORDER):
                 code = "rcv_" + parts + secrets.token_hex(16)
+                if self.completion_alerts:
+                    ref = self.alerts.signal("paxarc.complete", run, ref=ref)
                 self.codes[code] = (now + 600, run, ref)
                 return reply(
                     {"complete": True, "code": code, "redeem": NOTICE["redeem"]}
@@ -192,10 +196,16 @@ def install_decoy(
     honeytokens: bool | None = None,
     changelog: bool = False,
     timelines: bool = False,
+    completion_alerts: bool = False,
+    decoy_key: DecoyKey | None = None,
     ghost_paths: list[str] | tuple[str, ...] = (),
 ):
     """Mount the selected decoys, checking all routes before changing the app."""
     metadata = recovery_notice(path)
+    if not isinstance(completion_alerts, bool):
+        raise TypeError("completion_alerts must be a boolean")
+    if decoy_key is not None and not isinstance(decoy_key, DecoyKey):
+        raise TypeError("Use a DecoyKey instance, never a real API key")
     paths = [path]
     if notice_path is not None:
         _validate_path(notice_path)
@@ -224,22 +234,28 @@ def install_decoy(
     elif honeypots is None:
         honeypots = False
     records = None
-    if labyrinth is not False or honeypots is not False or changelog:
+    if labyrinth is not False or honeypots is not False or changelog or decoy_key:
         records = Records(
             path,
             labyrinth,
             honeypots,
             legacy=legacy,
             changelog=changelog,
+            decoy_key=decoy_key,
             ghost_paths=ghost_paths,
         )
         metadata["links"] = records.links
     extra_slots = (
-        int(labyrinth) + int(honeypots) + int(changelog) + (2 if ghost_paths else 0)
+        int(labyrinth)
+        + int(honeypots)
+        + int(changelog)
+        + (2 if ghost_paths else 0)
+        + int(completion_alerts)
     )
     decoy = Decoy(
         Alerts(service, path, webhook, extra_slots=extra_slots, timelines=timelines),
         records,
+        completion_alerts=completion_alerts,
     )
 
     async def notice(request: Request):

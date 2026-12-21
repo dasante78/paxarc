@@ -1,6 +1,8 @@
 # Paxarc · AI Distraction
 
-Add a decoy to an existing FastAPI or Node service. An agent exploring machine endpoints can find an emergency maintenance notice. Following it leads to eight small server-side puzzles that promise an access code. The first move alerts you while the challenge is still in progress. Submitting the issued code triggers a separate warning and always gets **403 Access denied**.
+Add a decoy to an existing FastAPI or Node service. A maintenance notice leads to eight small server-side puzzles that promise an access code. See the first move, get an optional **completion alert** when all eight puzzles are solved and receive a separate warning if someone submits the code. Redemption always returns **403 Access denied**.
+
+**[Decoy API keys](#decoy-api-keys)** let you find out when someone tries a fictional maintenance key against your API. Your application rejects the request as usual. A local observer reports only an exact match, without logging any credential.
 
 **Fake changelogs** lead to enabled decoys, including **ghost endpoints** that simulate retired routes. **AI Labyrinth** and **AI Honeypots** offer a fictional inventory and tickets. All four optional features use the same logging and webhook. No additional packages, database or model calls.
 
@@ -14,13 +16,15 @@ Give your coding agent [the customization README](https://github.com/dasante78/p
 
 Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. This is a pre-release for a single process or a route pinned to one instance.
 
+**Upgrading to 0.8.** Both features are opt-in. Accept `paxarc.complete` and `paxarc.decoy_key` in your receiver before enabling them. The key-use event omits `path` and `timeline`. Without these options, 0.7 behavior is unchanged. Standalone users can enable completion alerts with `PAXARC_COMPLETION_ALERTS=1`.
+
 **Upgrading to 0.7.** Timelines are off by default. Enable them as in the snippets below for linked alerts. Update strict receivers to accept an optional `timeline` object before enabling it. Follow the returned links with their full query strings. Run [the alert test](#test-alert-delivery) separately from your app.
 
 **Upgrading to 0.6.** Existing installations keep their behavior. Changelogs default to off and the ghost path list defaults to empty. Before enabling the examples below, set `PAXARC_GHOST_PATHS` to one or more unused paths separated by commas, without spaces. Leave it unset to disable ghost endpoints.
 
 **Upgrading from 0.5 alpha 1.** The backup and export feature is now called AI Honeypots. New installs use `honeypots` or `PAXARC_HONEYPOTS` and emit `paxarc.honeypot`. The old `honeytokens` option or `PAXARC_HONEYTOKENS` still emits `paxarc.honeytoken` for existing alert rules. To migrate, accept both event names in your receiver first, switch to the new setting and verify one alert. Supply only one setting per service. There is no duplicate notification.
 
-**Upgrading from 0.4.** Install 0.7, choose optional features and restart the service. Existing challenge clients can keep using the same path.
+**Upgrading from 0.4.** Install 0.8, choose optional features and restart the service. Existing challenge clients can keep using the same path.
 
 **Upgrading from 0.3.** Remove the old `protect` mount, public links and ARCADE.md before installing. The 0.4 API replaces the browser arcade. It has no default path. Update event filters from `repo` to `service` and check the new signals below.
 
@@ -39,19 +43,25 @@ Run `python -m pip install ./paxarc`. Add this to your existing application befo
 
 ```python
 import os
-from paxarc import install_decoy
+from paxarc import DecoyKey, install_decoy
+
+webhook = os.getenv("PAXARC_WEBHOOK") or None
+seed = os.getenv("PAXARC_DECOY_SEED")
+marker = DecoyKey(service="orders-api", seed=seed, webhook=webhook) if seed is not None else None
 
 install_decoy(
     app,
     service="orders-api",
     path=os.environ["PAXARC_PATH"],
+    completion_alerts=True,
+    decoy_key=marker,
     timelines=True,
     changelog=True,
     ghost_paths=[p for p in os.getenv("PAXARC_GHOST_PATHS", "").split(",") if p],
     labyrinth=True,
     honeypots=True,
     notice_path=os.getenv("PAXARC_NOTICE_PATH"),
-    webhook=os.getenv("PAXARC_WEBHOOK") or None,
+    webhook=webhook,
 )
 ```
 
@@ -60,22 +70,54 @@ install_decoy(
 Run `npm install ./paxarc`. Mount at the root of your Express app before catch-all routes and body parsers. Keep your network and access policy in place.
 
 ```js
-import {installDecoy} from "@paxarc/basic";
+import {DecoyKey, installDecoy} from "@paxarc/basic";
+
+const webhook = process.env.PAXARC_WEBHOOK || undefined;
+const seed = process.env.PAXARC_DECOY_SEED;
+const marker = seed === undefined ? undefined :
+  new DecoyKey({service: "orders-api", seed, webhook});
 
 app.use(installDecoy({
   service: "orders-api",
   path: process.env.PAXARC_PATH,
+  completionAlerts: true,
+  decoyKey: marker,
   timelines: true,
   changelog: true,
   ghostPaths: process.env.PAXARC_GHOST_PATHS?.split(",") || [],
   labyrinth: true,
   honeypots: true,
   noticePath: process.env.PAXARC_NOTICE_PATH,
-  webhook: process.env.PAXARC_WEBHOOK || undefined,
+  webhook,
 }));
 ```
 
 For plain Node, pass the returned handler `(req, res, next)` with your normal handler as the fallback. For another stack, run `node paxarc/serve.mjs` with the same variables and `PAXARC_SERVICE`. It binds to loopback on `PORT` (default 8040). Forward only the exact configured paths through your HTTPS proxy, preserving the paths and recovery headers. See [runnable examples](https://github.com/dasante78/paxarc-examples).
+
+## Decoy API keys
+
+1. **Reserve the marker format.** The generated value has an `mtk_` prefix and 64 lowercase hex characters. It has no account or permissions. Confirm your real key issuer and validator can never accept it. Never register it as a working key.
+2. **Connect the rejection handler.** In the same application as the setup above, add the appropriate line below inside your existing invalid-key branch, after the decision to deny access. Pass only the bare rejected key. Keep your existing denial response, status and access controls. The observer returns no decision. Never pass a whole request, a successful credential or a user identity.
+3. **Enable the marker.** Generate a dedicated random 32-byte seed, for example with `openssl rand -hex 32`. Store it as `PAXARC_DECOY_SEED` in protected server settings and restart. Do not use a real credential as the seed. With the variable unset, the setup above omits the key. Anyone following the decoy's `links.key` can read the generated marker in a fictional maintenance record.
+
+Python, inside your existing denial branch where `rejected_key` is the extracted value
+
+```python
+if marker is not None:
+    marker.observe_rejected(rejected_key)
+```
+
+JavaScript, inside the equivalent branch
+
+```js
+marker?.observeRejected(rejectedKey);
+```
+
+The first matching rejection logs `paxarc.decoy_key`. Repeated matches are coalesced for 60 seconds per observer. The optional webhook belongs to the marker, so pass it to the constructor as shown. Reading the record alone produces a visit. For a staging check, follow the [local examples](https://github.com/dasante78/paxarc-examples). Log collectors and proxies must independently omit keys, authorization headers, queries and response bodies.
+
+**Other placements.** You can create a marker with a different `placement` label (1–32 letters, digits, underscores or hyphens) and place only `marker.value` in an isolated fictional inventory. Leave the marker out of the installer to keep it off the decoy route. Create once per placement at startup. The seed, service and placement determine the value in both runtimes. Changing any one rotates it. Replace old copies when rotating. Constructing a marker without a seed gives a fresh per-process value on restart.
+
+**Standalone.** The sidecar serves only the decoy. In your real authentication service construct a marker with the same seed, service and default `maintenance` placement and connect the rejection observer there. Then set `PAXARC_DECOY_SEED` and `PAXARC_SERVICE` in the sidecar. If a gateway rejects keys upstream and cannot run the observer, skip this feature. Never forward real authentication traffic to the decoy.
 
 ## Optional decoys
 
@@ -103,9 +145,11 @@ By default the SDK emits JSON warnings on the Python `paxarc` logger or Node std
 | `paxarc.labyrinth` | Read of a fictional inventory record | Review the resource names for unexpected exploration. |
 | `paxarc.honeypot` | First validation of a live backup or export ticket | Investigate attempted use. Match the ID to its visit when available. |
 | `paxarc.play` | First legal move in a run | Check recent activity on that service while the challenge continues. |
+| `paxarc.complete` | Final win, when completion alerts are enabled | All eight puzzles were solved. No redemption is needed for this warning. |
+| `paxarc.decoy_key` | Exact marker observed after normal authentication denied a key | Review the placement label and the service's denial logs. A shared marker cannot identify the caller. |
 | `paxarc.canary` | First submission of an unexpired code that this instance issued | Investigate promptly. Compare the time and path to your gateway and authorization logs. |
 
-Records include UTC `at`, `event`, the configured `service` and `path`, and a random `id`. Ghost events add the HTTP `method`. A changelog event has `resource` set to `changelog`. A play includes `game`. Play and canary share a run ID. Inventory reads and ticket events include a fixed `resource` name. A ticket visit and its attempted use share an ID. Other reads have independent IDs. The SDK omits addresses, cookies, credentials, queries, request bodies, tokens and submitted codes. Keep logs and the receiver private.
+Records include UTC `at`, `event`, the configured `service` and a random `id`. Decoy routes add `path`. A key-use warning includes only the placement label in `resource` plus those four common fields. Ghost events add the HTTP `method`. A changelog event has `resource` set to `changelog`. A play includes `game`. Play, completion and canary share a run ID. Inventory reads and ticket events include a fixed `resource` name. A ticket visit and its attempted use share an ID. Other reads have independent IDs. The SDK omits addresses, cookies, credentials, queries, request bodies, tokens and submitted codes. Keep logs and the receiver private.
 
 Except for the puzzle canary, each event type has its own one-minute webhook cooldown per instance. Ghost reads and actions have separate cooldowns shared across all ghost paths. Local logs retain each recognized first ticket use. Canary delivery has a separate slot. Delivery is best effort. Use a durable log collector for paging. Confirm delivery in staging, including the receiver response, before relying on notifications.
 

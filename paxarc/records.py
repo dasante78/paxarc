@@ -23,6 +23,7 @@ class Records:
         *,
         legacy=False,
         changelog=False,
+        decoy_key=None,
         ghost_paths=(),
     ):
         if not isinstance(labyrinth, bool) or not isinstance(honeypots, bool):
@@ -43,6 +44,12 @@ class Records:
                 "links": {k: urls[k] for k in info["links"] if k in urls},
             }
 
+        if decoy_key is not None:
+            self.links["key"] = f"{path}?record=key"
+            self.pages["key"] = {
+                "title": "Maintenance API access",
+                "api_key": decoy_key.value,
+            }
         if changelog:
             targets = {k: [url] for k, url in self.links.items()}
             targets["recovery"] = [path]
@@ -66,8 +73,8 @@ class Records:
     def read(self, name, head, alerts, now, ref):
         if name in self.pages:
             if not head:
-                event = (
-                    "paxarc.changelog" if name == "changelog" else "paxarc.labyrinth"
+                event = {"changelog": "paxarc.changelog", "key": "paxarc.visit"}.get(
+                    name, "paxarc.labyrinth"
                 )
                 ref = alerts.visit(resource=name, event=event, ref=ref)
                 return linked(self.pages[name], ref), 200
