@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Match, Route
 
 from .alerts import Alerts
+from .extensions import bind_extensions
 from .games import GAMES, legal, play, start
 from .guard import SessionGuard
 from .keys import DecoyKey
@@ -228,6 +229,7 @@ def install_decoy(
     path: str,
     service: str,
     webhook: str | None = None,
+    extensions=None,
     notice_path: str | None = None,
     labyrinth: bool = False,
     honeypots: bool | None = None,
@@ -283,6 +285,7 @@ def install_decoy(
         honeypots = honeytokens
     elif honeypots is None:
         honeypots = False
+    custom = bind_extensions(extensions, service)
     records = None
     if (
         labyrinth is not False
@@ -291,11 +294,13 @@ def install_decoy(
         or decoy_key
         or decoy_files
         or contain
+        or custom
     ):
         records = Records(
             path,
             labyrinth,
             honeypots,
+            custom=custom,
             legacy=legacy,
             changelog=changelog,
             decoy_key=decoy_key,
@@ -312,9 +317,17 @@ def install_decoy(
         + int(completion_alerts)
         + int(decoy_files)
         + 4 * int(contain)
+        + bool(custom)
     )
     decoy = Decoy(
-        Alerts(service, path, webhook, extra_slots=extra_slots, timelines=timelines),
+        Alerts(
+            service,
+            path,
+            webhook,
+            extra_slots=extra_slots,
+            timelines=timelines,
+            extensions=extensions,
+        ),
         records,
         guard=guard,
         completion_alerts=completion_alerts,
@@ -351,7 +364,9 @@ def install_decoy(
         )
 
     if file_probe_alerts:
-        app.add_middleware(FileProbeMiddleware, service=service, webhook=webhook)
+        app.add_middleware(
+            FileProbeMiddleware, service=service, webhook=webhook, extensions=extensions
+        )
     app.router.routes.append(
         Route(path, decoy.dispatch, methods=["GET", "POST"], include_in_schema=False)
     )

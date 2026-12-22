@@ -16,7 +16,13 @@ class VolumeMonitor:
     """One monitor per policy. Count successful operations once after completion."""
 
     def __init__(
-        self, *, service, count_limit=10, byte_limit=50 * 1024 * 1024, webhook=None
+        self,
+        *,
+        service,
+        count_limit=10,
+        byte_limit=50 * 1024 * 1024,
+        webhook=None,
+        extensions=None,
     ):
         if type(count_limit) is not int or not 1 <= count_limit <= 10**6:
             raise ValueError("Choose a count limit between 1 and 1,000,000")
@@ -25,7 +31,7 @@ class VolumeMonitor:
         self._count = count_limit
         self._bytes = byte_limit
         self._secret = secrets.token_bytes(32)
-        self._alerts = Alerts(service, None, webhook)
+        self._alerts = Alerts(service, None, webhook, extensions=extensions)
         self._recent = OrderedDict()
         self._sent = OrderedDict()
         self._lock = threading.Lock()

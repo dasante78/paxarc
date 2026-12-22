@@ -19,9 +19,9 @@ WATCHED = {
 class FileProbeMiddleware:
     """One warning per minute per installation, including when the host returns 200."""
 
-    def __init__(self, app, *, service, webhook):
+    def __init__(self, app, *, service, webhook, extensions=None):
         self.app = app
-        self.alerts = Alerts(service, None, webhook)
+        self.alerts = Alerts(service, None, webhook, extensions=extensions)
         self.lock = threading.Lock()
         self.next_alert = 0.0
 

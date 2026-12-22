@@ -1,6 +1,7 @@
 // Exact-path, JSON-only decoy. No account, shell, application session or credential operations.
 import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {bindExtensions} from "./extensions.js";
 import {records} from "./records.js";
 import {alerts} from "./alerts.js";
 import {RedisGuard} from "./shared.js";
@@ -34,8 +35,8 @@ const watched = new Map([
   ["/.git/config", "git"], ["/.git/HEAD", "git"],
 ]);
 
-function fileObserver(service, webhook) {
-  const notify = alerts(service, undefined, webhook);
+function fileObserver(service, webhook, extensions) {
+  const notify = alerts(service, undefined, webhook, 0, false, extensions);
   let nextAlert = 0;
   return (path, method) => {
     if (method !== "GET" && method !== "HEAD") return;
@@ -68,7 +69,7 @@ export function recoveryNotice(path) {
 }
 
 export function installDecoy({
-  service, path, noticePath, webhook, labyrinth = false, honeypots, honeytokens,
+  service, path, noticePath, webhook, extensions, labyrinth = false, honeypots, honeytokens,
   changelog = false, ghostPaths = [], timelines = false, contain = false, guard,
   completionAlerts = false, decoyKey, decoyFiles = false, fileProbeAlerts = false,
 } = {}) {
@@ -101,12 +102,14 @@ export function installDecoy({
       throw new Error("Ghost paths must be distinct from all other decoy paths");
     ghosts.add(ghost);
   }
+  const {pages: custom} = bindExtensions(extensions, service);
+  const hasCustom = Object.keys(custom).length > 0;
   const slots = Number(labyrinth) + Number(honeypots) + Number(changelog) +
-    Number(completionAlerts) + Number(decoyFiles) + (ghosts.size ? 2 : 0) + (contain ? 4 : 0);
-  const notify = alerts(service, path, webhook, slots, timelines);
-  const observeFile = fileProbeAlerts ? fileObserver(service, webhook) : null;
-  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey || decoyFiles || contain ?
-    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, contain}, notify) : null;
+    Number(completionAlerts) + Number(decoyFiles) + (ghosts.size ? 2 : 0) + (contain ? 4 : 0) + Number(hasCustom);
+  const notify = alerts(service, path, webhook, slots, timelines, extensions);
+  const observeFile = fileProbeAlerts ? fileObserver(service, webhook, extensions) : null;
+  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey || decoyFiles || contain || hasCustom ?
+    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, contain, custom}, notify) : null;
   if (extra) metadata.links = extra.links;
   const instructions = extra ? {...notice, links: extra.links} : notice;
   const rounds = new Map(), codes = new Map(), starts = [];

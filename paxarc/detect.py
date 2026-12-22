@@ -20,7 +20,7 @@ _CAPACITY = 1024
 class PermissionMonitor:
     """Create once per service at startup. Call denied only after authorization."""
 
-    def __init__(self, *, service, actions, threshold=4, webhook=None):
+    def __init__(self, *, service, actions, threshold=4, webhook=None, extensions=None):
         if (
             not isinstance(actions, (list, tuple))
             or not 2 <= len(actions) <= 32
@@ -32,7 +32,7 @@ class PermissionMonitor:
             raise ValueError("Threshold must be between 2 and the number of actions")
         self._actions = frozenset(actions)
         self._threshold = threshold
-        self._alerts = Alerts(service, None, webhook)
+        self._alerts = Alerts(service, None, webhook, extensions=extensions)
         self._secret = secrets.token_bytes(32)
         self._recent = OrderedDict()
         self._cooldowns = OrderedDict()

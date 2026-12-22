@@ -19,20 +19,32 @@ class SessionGuard:
     """Join verified job activity and denials without trusting link or request IDs."""
 
     def __init__(
-        self, *, service, actions, identify, mode="observe", threshold=4, webhook=None
+        self,
+        *,
+        service,
+        actions,
+        identify,
+        mode="observe",
+        threshold=4,
+        webhook=None,
+        extensions=None,
     ):
         if mode not in ("observe", "enforce"):
             raise ValueError("Choose observe or enforce")
         if not callable(identify) or inspect.iscoroutinefunction(identify):
             raise TypeError("Provide a synchronous server identity lookup")
         self.monitor = PermissionMonitor(
-            service=service, actions=actions, threshold=threshold, webhook=webhook
+            service=service,
+            actions=actions,
+            threshold=threshold,
+            webhook=webhook,
+            extensions=extensions,
         )
         self._actions = frozenset(actions)
         self._threshold = threshold
         self._identify = identify
         self._enforce = mode == "enforce"
-        self._alerts = Alerts(service, None, webhook)
+        self._alerts = Alerts(service, None, webhook, extensions=extensions)
         self._secret = secrets.token_bytes(32)
         self._lock = threading.Lock()
         self._pending = OrderedDict()

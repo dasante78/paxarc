@@ -17,7 +17,7 @@ export class RedisGuard {
   #redis; #secret; #service; #keys; #policy; #identify; #actions; #mode; #threshold; #notify;
   #warnings = new Map();
 
-  constructor({redis, secret, service, actions, identify, mode="observe", threshold=4, webhook} = {}) {
+  constructor({redis, secret, service, actions, identify, mode="observe", threshold=4, webhook, extensions} = {}) {
     if (typeof redis?.eval !== "function") throw new TypeError("Provide a connected Redis client");
     if (typeof secret !== "string" || !/^[a-f0-9]{64}$/.test(secret))
       throw new Error("Provide a private 32-byte key as lowercase hex");
@@ -34,7 +34,7 @@ export class RedisGuard {
     this.#policy = this.#digest("config",mode,this.#threshold,...[...actions].sort());
     this.#actions = new Set(actions);
     this.#identify = identify;
-    this.#notify = alerts(service,undefined,webhook);
+    this.#notify = alerts(service, undefined, webhook, 0, false, extensions);
   }
 
   #digest(...parts) {

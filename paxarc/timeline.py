@@ -51,7 +51,8 @@ def split_ref(query):
     """Accept one exact trailing reference on a decoy link only."""
     if len(query) <= 68:
         match = re.fullmatch(
-            rb"(?:(record=[a-z]+(?:\.json)?)&)?ref=([0-9a-f]{32})", query
+            rb"(?:(record=(?:[a-z]+(?:\.json)?|x-[a-z][a-z0-9-]{0,19}))&)?ref=([0-9a-f]{32})",
+            query,
         )
         if match:
             return match[1] or b"", match[2].decode("ascii")

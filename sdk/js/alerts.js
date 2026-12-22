@@ -1,4 +1,5 @@
 import {randomBytes} from "node:crypto";
+import {bindExtensions} from "./extensions.js";
 import {timelines} from "./timeline.js";
 
 function receiver(webhook) {
@@ -29,8 +30,9 @@ export async function checkAlert(service, path, webhook) {
   return target ? deliver(target, body) : null;
 }
 
-export function alerts(service, route, webhook, extraSlots = 0, enabled = false) {
+export function alerts(service, route, webhook, extraSlots = 0, enabled = false, extensions) {
   if (typeof enabled !== "boolean") throw new TypeError("timelines must be a boolean");
+  const {accept} = bindExtensions(extensions, service);
   const track = enabled ? timelines() : null;
   const target = receiver(webhook);
   let pending = 0, priority = 0;
@@ -60,6 +62,7 @@ export function alerts(service, route, webhook, extraSlots = 0, enabled = false)
     if (event === "paxarc.bulk_access")
       Object.assign(record, {group, count: volume[0], bytes_sent: volume[1], window_seconds: 60});
     const issued = track?.(record, ref);
+    accept?.(record);
     enqueue(event, log(record));
     return issued;
   };

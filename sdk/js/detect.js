@@ -15,7 +15,7 @@ export class PermissionMonitor {
   #recent = new Map();
   #cooldowns = new Map();
 
-  constructor({service, actions, threshold = 4, webhook} = {}) {
+  constructor({service, actions, threshold = 4, webhook, extensions} = {}) {
     if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
       throw new Error("Use a short service label");
     if (!Array.isArray(actions) || actions.length < 2 || actions.length > 32 ||
@@ -26,7 +26,7 @@ export class PermissionMonitor {
       throw new Error("Threshold must be between 2 and the number of actions");
     this.#actions = new Set(actions);
     this.#threshold = threshold;
-    this.#notify = alerts(service, undefined, webhook);
+    this.#notify = alerts(service, undefined, webhook, 0, false, extensions);
   }
 
   // A local correlation label, scoped to this monitor's lifetime.

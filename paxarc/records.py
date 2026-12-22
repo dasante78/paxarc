@@ -22,6 +22,7 @@ class Records:
         labyrinth,
         honeypots,
         *,
+        custom=None,
         legacy=False,
         changelog=False,
         decoy_key=None,
@@ -94,10 +95,16 @@ class Records:
             if decoy_key is not None:
                 self.pages["config.json"]["api_key"] = decoy_key.value
 
+        for name, page in (custom or {}).items():
+            self.pages[name] = page
+            self.links[name] = f"{path}?record={name}"
+
     def read(self, name, head, alerts, now, ref):
         if name in self.pages:
             if not head:
-                if name.endswith(".json"):
+                if name.startswith("x-"):
+                    event = "paxarc.custom_decoy"
+                elif name.endswith(".json"):
                     event = "paxarc.file"
                 elif name in ("key", "files") or (
                     self.jobs and name in self.jobs.templates

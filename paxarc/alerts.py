@@ -10,13 +10,23 @@ from datetime import UTC, datetime
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from .extensions import bind_extensions
 from .timeline import Timelines
 
 LOG = logging.getLogger("paxarc")
 
 
 class Alerts:
-    def __init__(self, service, path, webhook=None, *, extra_slots=0, timelines=False):
+    def __init__(
+        self,
+        service,
+        path,
+        webhook=None,
+        *,
+        extra_slots=0,
+        timelines=False,
+        extensions=None,
+    ):
         if not isinstance(timelines, bool):
             raise TypeError("timelines must be a boolean")
         self.timeline = Timelines() if timelines else None
@@ -24,6 +34,8 @@ class Alerts:
             r"[a-zA-Z0-9_.-]{1,80}", service
         ):
             raise ValueError("Use a short service label")
+        bind_extensions(extensions, service)
+        self.extensions = extensions
         self.service = service
         self.path = path
         self.sent = {}
@@ -123,6 +135,8 @@ class Alerts:
     def signal(self, event, run, game=None, *, ref=None, **fields):
         record = self._record(event, run, game, **fields)
         issued = self.timeline.append(record, ref) if self.timeline else None
+        if self.extensions is not None:
+            self.extensions._accept(record)
         self._enqueue(event, self._log(record))
         return issued
 

@@ -14,7 +14,15 @@ from .alerts import Alerts
 class DecoyKey:
     """Create once at startup, one instance per independent placement."""
 
-    def __init__(self, *, service, placement="maintenance", webhook=None, seed=None):
+    def __init__(
+        self,
+        *,
+        service,
+        placement="maintenance",
+        webhook=None,
+        extensions=None,
+        seed=None,
+    ):
         if not isinstance(placement, str) or not re.fullmatch(
             r"[a-zA-Z0-9_-]{1,32}", placement
         ):
@@ -23,7 +31,7 @@ class DecoyKey:
             seed = secrets.token_hex(32)
         if not isinstance(seed, str) or not re.fullmatch("[0-9a-f]{64}", seed):
             raise ValueError("Use a dedicated 32-byte seed in lowercase hex")
-        self._alerts = Alerts(service, None, webhook)
+        self._alerts = Alerts(service, None, webhook, extensions=extensions)
         self._placement = placement
         context = f"paxarc:inventory:v1:{service}:{placement}".encode("ascii")
         self._value = "mtk_" + hmac.digest(bytes.fromhex(seed), context, "sha256").hex()

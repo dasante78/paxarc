@@ -1,5 +1,21 @@
 # Paxarc protocols
 
+## Event and extension contract
+
+```text
+startup → register trusted extensions → bind one service
+    ├─ custom record → existing decoy route → normal alert limits
+    └─ detectors, destinations and policies → local registry
+
+SDK alert ──────────┬─ existing JSON log and optional HTTPS webhook
+                    └─ v1 snapshot → detectors → destination queues
+authorized action → explicit blocked check → detectors → policies
+                                                  ├─ decision → destination queues
+                                                  └─ additional veto in enforce mode
+```
+
+[Extensions](EXTENSIONS.md) consume the same [v1 envelope](paxarc/ui/event-v1.schema.json) in both runtimes. The application owns the connection between a verified session and any signal on a real action. Reading a record, receiving a notification or replaying a link never grants access or activates a policy by itself. Session Guard and RedisGuard retain their separate decisions.
+
 ## AI Detect
 
 ```text

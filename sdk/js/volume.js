@@ -8,7 +8,7 @@ export class VolumeMonitor {
   #recent = new Map();
   #sent = new Map();
 
-  constructor({service, countLimit = 10, byteLimit = 50*1024*1024, webhook} = {}) {
+  constructor({service, countLimit = 10, byteLimit = 50*1024*1024, webhook, extensions} = {}) {
     if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
       throw new Error("Use a short service label");
     if (!Number.isInteger(countLimit) || countLimit < 1 || countLimit > 1e6)
@@ -17,7 +17,7 @@ export class VolumeMonitor {
       throw new Error("Choose a byte limit between 1 and 2**50");
     this.#count = countLimit;
     this.#bytes = byteLimit;
-    this.#notify = alerts(service, undefined, webhook);
+    this.#notify = alerts(service, undefined, webhook, 0, false, extensions);
   }
 
   groupId({workspace,account} = {}) {

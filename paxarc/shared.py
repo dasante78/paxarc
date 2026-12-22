@@ -48,6 +48,7 @@ class RedisGuard:
         threshold=4,
         mode="observe",
         webhook=None,
+        extensions=None,
     ):
         if not callable(getattr(redis, "eval", None)):
             raise TypeError("Provide an asynchronous Redis client")
@@ -58,7 +59,7 @@ class RedisGuard:
         if not callable(identify) or inspect.iscoroutinefunction(identify):
             raise TypeError("Provide a synchronous server identity lookup")
         PermissionMonitor(service=service, actions=actions, threshold=threshold)
-        self._alerts = Alerts(service, None, webhook)
+        self._alerts = Alerts(service, None, webhook, extensions=extensions)
         self._redis = redis
         self._identify = identify
         self._mode = mode

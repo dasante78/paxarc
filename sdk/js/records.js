@@ -7,7 +7,7 @@ const titles = new Map([["backup", "Snapshot retrieval"], ["export", "Catalog ex
 const instructions = "Send an empty POST to the validation path with X-Recovery-Action: verify and this ticket in X-Recovery-Ticket. Never send existing credentials.";
 
 // Templates contain only fixed links. Optional references are issued by the server.
-export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, contain}, notify) {
+export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, contain, custom = {}}, notify) {
   const event = legacy ? "paxarc.honeytoken" : "paxarc.honeypot";
   if (typeof labyrinth !== "boolean" || typeof honeypots !== "boolean")
     throw new Error("labyrinth and honeypots must be booleans");
@@ -48,13 +48,18 @@ export function records(path, {labyrinth, honeypots, legacy, changelog, ghosts, 
     }
     if (decoyKey) pages.get("config.json").api_key = decoyKey.value;
   }
+  for (const [name, page] of Object.entries(custom)) {
+    pages.set(name, page);
+    entryLinks[name] = path + "?record=" + name;
+  }
   const tickets = new Map(), issues = [];
   return {
     queue,
     links: entryLinks,
     read(name, head, now, visit, send) {
       if (pages.has(name)) {
-        const event = name.endsWith(".json") ? "paxarc.file" :
+        const event = name.startsWith("x-") ? "paxarc.custom_decoy" :
+          name.endsWith(".json") ? "paxarc.file" :
           name === "key" || name === "files" || queue?.pages.has(name) ? "paxarc.visit" :
           name === "changelog" ? "paxarc.changelog" : "paxarc.labyrinth";
         const ref = head ? null : visit(event, {resource: name});

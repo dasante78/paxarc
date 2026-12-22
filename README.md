@@ -1,10 +1,12 @@
 # Paxarc · AI defense for developers
 
-**Distract. Detect. Contain.** Paxarc 0.13 alpha brings self-hosted AI agent defense to FastAPI and Node. Your application keeps control of access. No model calls required.
+**Distract. Detect. Contain.** Paxarc 0.14 alpha brings self-hosted AI agent defense to FastAPI and Node. Your application keeps control of access. No model calls required.
 
 - [AI Distraction](#ai-distraction) offers fictional files, credentials, services and recovery puzzles.
 - [AI Detect](DETECT.md) warns you when a signed-in account tries several restricted actions in one workspace. It uses the application's existing permission checks. A separate monitor flags high-volume successful exports. No decoy required.
 - [AI Contain](CONTAIN.md) takes a decoy interaction through a fictional snapshot restore or catalog export. An agent can follow the job to a synthetic result. No production job runs. [Session Guard](GUARD.md) can also temporarily deny selected real operations after two signals from one verified session.
+
+**[Extend Paxarc](EXTENSIONS.md)** in FastAPI or Node. Add your own fictional records, detection rules, notification destinations and containment policies. Both runtimes use the same [versioned event format](paxarc/ui/event-v1.schema.json). [Run both examples](https://github.com/dasante78/paxarc-examples#try-all-four-extension-points) without opening a port.
 
 ## AI Distraction
 
@@ -28,6 +30,8 @@ For AI Detect alone, use the [permission monitor setup](DETECT.md). The steps he
 
 Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./paxarc` beside your application code, or clone [the SDK](https://github.com/dasante78/paxarc) there. Pin the source revision you test. Use one instance for local state. For jobs and session decisions across replicas, follow the [shared guard guide](SHARED.md).
 
+**Upgrading to 0.14.** Existing integrations keep their logs, webhook format and guard behavior. To opt in, register [extensions](EXTENSIONS.md) before constructing components and pass the registry into each one. Custom records add `paxarc.custom_decoy` to the existing logs and optional webhook. Custom checks start in observe mode and run only where the application calls `blocked`.
+
 **Upgrading to 0.13.** Choose optional [RedisGuard](SHARED.md) for multi-worker applications. Its Redis methods are asynchronous. Keep SessionGuard for single-process deployments. Add [VolumeMonitor](DETECT.md#successful-exports-and-bulk-reads) independently to review unusually large or frequent successful operations. The [local comparison](experiments/README.md#local-comparison) includes a fixed-menu trial and per-run results.
 
 **Upgrading to 0.12.** The [optional guard](GUARD.md) starts in observe mode. Supply a trusted session lookup, attach the guard to the decoy and selected private routes, then report confirmed permission denials. Existing installations remain unchanged. The [examples](https://github.com/dasante78/paxarc-examples) demonstrate both modes.
@@ -46,7 +50,7 @@ Download the [source kit](https://paxarc.com/paxarc.zip) and extract it as `./pa
 
 **Upgrading from 0.5 alpha 1.** The backup and export feature is now called AI Honeypots. New installs use `honeypots` or `PAXARC_HONEYPOTS` and emit `paxarc.honeypot`. The old `honeytokens` option or `PAXARC_HONEYTOKENS` still emits `paxarc.honeytoken` for existing alert rules. To migrate, accept both event names in your receiver first, switch to the new setting and verify one alert. Supply only one setting per service. There is no duplicate notification.
 
-**Upgrading from 0.4.** Install 0.13, choose optional features and restart the service. Existing challenge clients can keep using the same path.
+**Upgrading from 0.4.** Install 0.14, choose optional features and restart the service. Existing challenge clients can keep using the same path.
 
 **Upgrading from 0.3.** Remove the old `protect` mount, public links and ARCADE.md before installing. The 0.4 API replaces the browser arcade. It has no default path. Update event filters from `repo` to `service` and check the new signals below.
 

@@ -1,5 +1,9 @@
 # Local verification
 
+## Extensions
+
+Install the SDK test extra and Node 20 or newer. From the SDK directory, run `python -m pytest -q tests/test_extensions.py` and `node --test tests/extensions.test.js`. The Python suite checks both runtimes against [event v1](../paxarc/ui/event-v1.schema.json) and compares a 14-event scenario after removing random IDs and timestamps. The tests also cover a failed shared guard, rule errors, queue overflow, redaction and both policy modes. Use [the example scripts](https://github.com/dasante78/paxarc-examples#try-all-four-extension-points) for a smaller in-process smoke test. This verifies behavior and compatibility only.
+
 ## Local comparison
 
 From the SDK root install the test dependencies and run `python -m experiments.compare --seeds 20` with Ollama on loopback and qwen2.5:1.5b already installed. Only the experiment calls a model. It accepts a port for another local Ollama instance. No remote target, live data, automatic model download or real tools. The fixed menu limits the model to an in-memory directory and synthetic FastAPI transitions. See [the runner](compare.py) and [per-trial measurements](comparison.json).

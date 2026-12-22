@@ -20,16 +20,16 @@ export class SessionGuard {
   #notify;
   #missingUntil = 0;
 
-  constructor({service, actions, identify, mode = "observe", threshold = 4, webhook} = {}) {
+  constructor({service, actions, identify, mode = "observe", threshold = 4, webhook, extensions} = {}) {
     if (!["observe", "enforce"].includes(mode)) throw new Error("Choose observe or enforce");
     if (typeof identify !== "function" || identify.constructor?.name === "AsyncFunction")
       throw new TypeError("Provide a synchronous server identity lookup");
-    this.monitor = new PermissionMonitor({service, actions, threshold, webhook});
+    this.monitor = new PermissionMonitor({service, actions, threshold, webhook, extensions});
     this.#actions = new Set(actions);
     this.#threshold = threshold;
     this.#identify = identify;
     this.#enforce = mode === "enforce";
-    this.#notify = alerts(service, undefined, webhook);
+    this.#notify = alerts(service, undefined, webhook, 0, false, extensions);
   }
 
   #identity(req) {

@@ -8,14 +8,14 @@ export class DecoyKey {
   #placement;
   #nextAlert = 0;
 
-  constructor({service, placement = "maintenance", webhook, seed = randomBytes(32).toString("hex")} = {}) {
+  constructor({service, placement = "maintenance", webhook, extensions, seed = randomBytes(32).toString("hex")} = {}) {
     if (typeof service !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(service))
       throw new Error("Use a short service label");
     if (typeof placement !== "string" || !/^[a-zA-Z0-9_-]{1,32}$/.test(placement))
       throw new Error("Use a short placement label");
     if (typeof seed !== "string" || !/^[0-9a-f]{64}$/.test(seed))
       throw new Error("Use a dedicated 32-byte seed in lowercase hex");
-    this.#notify = alerts(service, undefined, webhook);
+    this.#notify = alerts(service, undefined, webhook, 0, false, extensions);
     this.#placement = placement;
     const context = `paxarc:inventory:v1:${service}:${placement}`;
     this.#marker = Buffer.from("mtk_" + createHmac("sha256", Buffer.from(seed, "hex"))
