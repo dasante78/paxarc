@@ -6,11 +6,17 @@ const port = Number(process.env.PORT || 8040);
 const optionalFlag = value => value === undefined ? undefined : value === "1";
 const service = process.env.PAXARC_SERVICE || "local";
 const seed = process.env.PAXARC_DECOY_SEED;
+const tarpitSeconds = process.env.PAXARC_TARPIT_SECONDS === undefined ? 0 : Number(process.env.PAXARC_TARPIT_SECONDS);
+const tarpitMaxConcurrent = process.env.PAXARC_TARPIT_MAX_CONCURRENT === undefined ? 50 : Number(process.env.PAXARC_TARPIT_MAX_CONCURRENT);
 const handler = installDecoy({
   service,
   contain: process.env.PAXARC_CONTAIN === "1",
   completionAlerts: process.env.PAXARC_COMPLETION_ALERTS === "1",
   decoyFiles: process.env.PAXARC_DECOY_FILES === "1",
+  decoyEnv: process.env.PAXARC_DECOY_ENV === "1",
+  recursiveTree: process.env.PAXARC_RECURSIVE_TREE === "1",
+  tarpitSeconds,
+  tarpitMaxConcurrent,
   fileProbeAlerts: process.env.PAXARC_FILE_PROBE_ALERTS === "1",
   // The real service must observe rejected keys using this same seed and service.
   decoyKey: seed === undefined ? undefined : new DecoyKey({service, seed}),
@@ -24,7 +30,8 @@ const handler = installDecoy({
   noticePath: process.env.PAXARC_NOTICE_PATH,
   webhook: process.env.PAXARC_WEBHOOK || undefined,
 });
-const server = createServer({headersTimeout: 5000, requestTimeout: 10000}, handler);
+const requestTimeout = Math.max(10000, Math.ceil((tarpitSeconds + 5) * 1000));
+const server = createServer({headersTimeout: 5000, requestTimeout}, handler);
 server.listen(port, "127.0.0.1", () => {
   console.log("Decoy ready on loopback port " + server.address().port);
 });

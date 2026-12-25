@@ -163,6 +163,8 @@ Set `decoy_files=True` in FastAPI, `decoyFiles: true` in Node or `PAXARC_DECOY_F
 
 A GET on the index logs a visit. GET on a document emits `paxarc.file` with its fixed filename as `resource`. HEAD is quiet on these records. A read can join an optional timeline. Reading a configuration alone does not count as trying its marker.
 
+**Decoy credential files (`decoy_env` / `decoyEnv`).** Off by default. Enable with `decoy_env=True` in FastAPI, `decoyEnv: true` in Node or `PAXARC_DECOY_ENV=1` in standalone mode to serve fictional `.env` (dotenv format) and `credentials.json` records on the decoy route (`?record=.env` and `?record=credentials.json`). When `decoy_key` / `decoyKey` is also configured, both files embed the deterministic `DecoyKey` value (`MAINTENANCE_API_KEY` / `api_key`) so an agent scraping them receives a working tripwire that emits `paxarc.decoy_key` if tried against your API. Never log real credentials.
+
 ## File probe alerts
 
 This independent option works with the files disabled. Set `file_probe_alerts=True` or `fileProbeAlerts: true`, or set `PAXARC_FILE_PROBE_ALERTS=1` in these examples and restart. A GET or HEAD matching one of five exact paths triggers a warning.
@@ -176,7 +178,10 @@ Install before startup. In Node the handler must run before the responder for wa
 
 ## Optional decoys
 
-Omit any option to disable it. The standalone server accepts `PAXARC_TIMELINES=1`, `PAXARC_CHANGELOG=1`, `PAXARC_LABYRINTH=1`, `PAXARC_HONEYPOTS=1` and a comma-separated `PAXARC_GHOST_PATHS`. Preserve query strings and recovery headers at the proxy. Forward only the configured paths.
+Omit any option to disable it. The standalone server accepts `PAXARC_TIMELINES=1`, `PAXARC_CHANGELOG=1`, `PAXARC_LABYRINTH=1`, `PAXARC_RECURSIVE_TREE=1`, `PAXARC_DECOY_ENV=1`, `PAXARC_HONEYPOTS=1`, `PAXARC_TARPIT_SECONDS`, `PAXARC_TARPIT_MAX_CONCURRENT` and a comma-separated `PAXARC_GHOST_PATHS`. Preserve query strings and recovery headers at the proxy. Forward only the configured paths.
+
+- **Bounded wait / tarpit** adds an opt-in async delay on decoy, notice, ghost and watched file-probe routes without blocking normal routes. Set `tarpit_seconds` / `tarpitSeconds` (0–15 seconds, default `0`) and `tarpit_max_concurrent` / `tarpitMaxConcurrent` (1–500, default `50`). When the concurrency cap is reached, additional requests fall back immediately with no wait so an attacker cannot exhaust host slots.
+- **Recursive virtual directory tree** (`recursive_tree=True` in Python, `recursiveTree: true` in Node, or `PAXARC_RECURSIVE_TREE=1`) serves a deterministic, zero-disk virtual object tree under `?record=tree` and `?record=tree.<depth>.<hash>` up to depth 12 with bounded JSON responses. Reads emit `paxarc.labyrinth` with the node label as `resource`, and `HEAD` is quiet.
 
 - **Fake changelogs** add a `links.changelog` entry on the recovery path and optional notice. Following it serves two to seven fictional release notes. They refer only to recovery and the enabled inventory, ticket, file index and ghost paths. The SDK never reads your Git history, deployment settings beyond the supplied options, or real release notes.
 - **Ghost endpoints** reserve up to eight exact unused paths. Use `ghost_paths` in Python or `ghostPaths` in JavaScript. Supported methods receive HTTP 410 Gone. GET and attempts to change data produce distinct events. HEAD and OPTIONS are quiet. A ghost cannot read, modify or forward application data. If the changelog is disabled, the SDK does not link to the ghosts. Place any discovery hint in a separate private inventory if needed.

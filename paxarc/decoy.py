@@ -1,5 +1,7 @@
 """Headless recovery challenge. Never touches host authentication or customer data."""
 
+import asyncio
+import math
 import re
 import secrets
 import threading
@@ -38,15 +40,57 @@ NOTICE = {
 }
 
 
+MAX_TARPIT_SECONDS = 15
+MAX_TARPIT_CONCURRENT = 500
+
+
+class _Tarpit:
+    """Bounded async delay with strict concurrency cap; falls back immediately when full."""
+
+    def __init__(self, seconds=0, max_concurrent=50):
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+            raise TypeError("tarpit_seconds must be a number")
+        if not math.isfinite(seconds) or seconds < 0 or seconds > MAX_TARPIT_SECONDS:
+            raise ValueError(
+                f"tarpit_seconds must be between 0 and {MAX_TARPIT_SECONDS}"
+            )
+        if isinstance(max_concurrent, bool) or not isinstance(max_concurrent, int):
+            raise TypeError("tarpit_max_concurrent must be an integer")
+        if max_concurrent < 1 or max_concurrent > MAX_TARPIT_CONCURRENT:
+            raise ValueError(
+                f"tarpit_max_concurrent must be between 1 and {MAX_TARPIT_CONCURRENT}"
+            )
+        self.seconds = float(seconds)
+        self.max_concurrent = max_concurrent
+        self._lock = threading.Lock()
+        self._active = 0
+
+    async def wait(self):
+        if self.seconds <= 0:
+            return
+        with self._lock:
+            if self._active >= self.max_concurrent:
+                return
+            self._active += 1
+        try:
+            await asyncio.sleep(self.seconds)
+        finally:
+            with self._lock:
+                self._active -= 1
+
+
 def reply(data, code=200):
     return JSONResponse(data, status_code=code, headers=HEADERS)
 
 
 class Decoy:
-    def __init__(self, alerts, records, *, completion_alerts=False, guard=None):
+    def __init__(
+        self, alerts, records, *, completion_alerts=False, guard=None, tarpit=None
+    ):
         self.guard = guard
         self.records = records
         self.completion_alerts = completion_alerts
+        self.tarpit = tarpit
         self.notice = {**NOTICE, "links": records.links} if records else NOTICE
         self.alerts = alerts
         self.lock = threading.Lock()
@@ -151,6 +195,8 @@ class Decoy:
         return reply({"error": "Unknown action"}, 400)
 
     async def dispatch(self, request: Request):
+        if self.tarpit is not None:
+            await self.tarpit.wait()
         h = request.headers
         query = request.scope.get("query_string", b"")
         query, ref = split_ref(query) if self.alerts.timeline else (query, None)
@@ -238,6 +284,10 @@ def install_decoy(
     timelines: bool = False,
     completion_alerts: bool = False,
     decoy_files: bool = False,
+    decoy_env: bool = False,
+    recursive_tree: bool = False,
+    tarpit_seconds: int | float = 0,
+    tarpit_max_concurrent: int = 50,
     contain: bool = False,
     guard: SessionGuard | RedisGuard | None = None,
     file_probe_alerts: bool = False,
@@ -254,10 +304,14 @@ def install_decoy(
         raise TypeError("contain must be a boolean")
     if not isinstance(decoy_files, bool) or not isinstance(file_probe_alerts, bool):
         raise TypeError("decoy_files and file_probe_alerts must be booleans")
+    if not isinstance(decoy_env, bool) or not isinstance(recursive_tree, bool):
+        raise TypeError("decoy_env and recursive_tree must be booleans")
     if not isinstance(completion_alerts, bool):
         raise TypeError("completion_alerts must be a boolean")
     if decoy_key is not None and not isinstance(decoy_key, DecoyKey):
         raise TypeError("Use a DecoyKey instance, never a real API key")
+    tarpit_cfg = _Tarpit(tarpit_seconds, tarpit_max_concurrent)
+    tarpit = tarpit_cfg if tarpit_cfg.seconds > 0 else None
     paths = [path]
     if notice_path is not None:
         _validate_path(notice_path)
@@ -293,6 +347,8 @@ def install_decoy(
         or changelog
         or decoy_key
         or decoy_files
+        or decoy_env
+        or recursive_tree
         or contain
         or custom
     ):
@@ -305,17 +361,19 @@ def install_decoy(
             changelog=changelog,
             decoy_key=decoy_key,
             decoy_files=decoy_files,
+            decoy_env=decoy_env,
+            recursive_tree=recursive_tree,
             contain=contain,
             ghost_paths=ghost_paths,
         )
         metadata["links"] = records.links
     extra_slots = (
-        int(labyrinth)
+        int(labyrinth or recursive_tree)
         + int(honeypots)
         + int(changelog)
         + (2 if ghost_paths else 0)
         + int(completion_alerts)
-        + int(decoy_files)
+        + int(decoy_files or decoy_env)
         + 4 * int(contain)
         + bool(custom)
     )
@@ -331,9 +389,12 @@ def install_decoy(
         records,
         guard=guard,
         completion_alerts=completion_alerts,
+        tarpit=tarpit,
     )
 
     async def notice(request: Request):
+        if tarpit is not None:
+            await tarpit.wait()
         if request.method == "GET":
             with decoy.lock:
                 ref = decoy.alerts.visit(notice_path)
@@ -342,6 +403,8 @@ def install_decoy(
 
     def retired_route(configured_path):
         async def retired(request: Request):
+            if tarpit is not None:
+                await tarpit.wait()
             method = request.method
             if method not in ("HEAD", "OPTIONS"):
                 event = "paxarc.ghost" if method == "GET" else "paxarc.ghost_action"
@@ -365,7 +428,11 @@ def install_decoy(
 
     if file_probe_alerts:
         app.add_middleware(
-            FileProbeMiddleware, service=service, webhook=webhook, extensions=extensions
+            FileProbeMiddleware,
+            service=service,
+            webhook=webhook,
+            extensions=extensions,
+            tarpit=tarpit,
         )
     app.router.routes.append(
         Route(path, decoy.dispatch, methods=["GET", "POST"], include_in_schema=False)

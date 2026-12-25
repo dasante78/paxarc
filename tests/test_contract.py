@@ -89,6 +89,10 @@ def game_client(modes):
             timelines="timelines" in modes,
             completion_alerts="complete" in modes,
             decoy_files="files" in modes,
+            decoy_env="env" in modes,
+            recursive_tree="tree" in modes,
+            tarpit_seconds=0.06 if "tarpit" in modes else 0,
+            tarpit_max_concurrent=2,
             contain="contain" in modes,
             guard=guard,
             file_probe_alerts="probes" in modes,
@@ -1091,3 +1095,86 @@ def test_no_containment_for_shared_job_or_unverified_decoy(api, modes):
     assert client.get("/private", headers={"x-fixture": "a"}).status_code == 403
     assert client.get("/private").status_code == 403
     assert records()[-1]["event"] == "paxarc.contain_unverified"
+
+
+@pytest.mark.parametrize("modes", [("env",), ("env", "files", "keys", "timelines")])
+def test_decoy_env_tripwire_contract(api, modes):
+    client, alerts = api
+    links = client.get("/fixture-metadata").json()["links"]
+    assert "env" in links
+    env_doc = client.get(links["env"]).json()
+    assert env_doc["format"] == "dotenv"
+    assert env_doc["data"]["PAXARC_ENV"] == "maintenance"
+    assert alerts()[-1]["event"] == "paxarc.file"
+    assert alerts()[-1]["resource"] == ".env"
+
+    cred_doc = client.get(env_doc["links"]["credentials.json"]).json()
+    assert alerts()[-1]["event"] == "paxarc.file"
+    assert alerts()[-1]["resource"] == "credentials.json"
+
+    if "keys" in modes:
+        marker = client.get(links["key"]).json()["api_key"]
+        assert f"MAINTENANCE_API_KEY={marker}" in env_doc["content"]
+        assert env_doc["data"]["MAINTENANCE_API_KEY"] == marker
+        assert cred_doc["api_key"] == marker
+        assert client.get("/protected", headers={"X-API-Key": marker}).status_code == 401
+        assert alerts()[-1]["event"] == "paxarc.decoy_key"
+        assert marker not in json.dumps(alerts())
+        assert len({a["timeline"]["id"] for a in alerts() if "timeline" in a}) == 1
+    else:
+        assert "MAINTENANCE_API_KEY" not in env_doc["content"]
+        assert "api_key" not in cred_doc
+
+
+@pytest.mark.parametrize("modes", [("tree", "timelines")])
+def test_recursive_tree_contract(api, modes):
+    client, alerts = api
+    links = client.get("/fixture-metadata").json()["links"]
+    assert "tree" in links
+    r1 = client.get(links["tree"])
+    assert r1.status_code == 200 and len(r1.content) < 1024
+    root = r1.json()
+    assert root["virtual_path"] == "/git/objects"
+    assert root["depth"] == 0 and root["max_depth"] == 12
+    assert len(root["links"]) == 3 and len(root["entries"]) == 2
+    assert alerts()[-1]["event"] == "paxarc.labyrinth"
+    assert alerts()[-1]["resource"] == "tree"
+
+    # Deterministic on repeated reads and HEAD is quiet.
+    before = len(alerts())
+    assert client.head(ROOT + "?record=tree").status_code == 200
+    assert len(alerts()) == before
+    root_again = client.get(ROOT + "?record=tree").json()
+    assert root_again["virtual_path"] == root["virtual_path"]
+    assert root_again["entries"] == root["entries"]
+    assert list(root_again["links"]) == list(root["links"])
+
+    # Walk down to max_depth and verify bounded depth and timeline chaining.
+    current = root
+    for depth in range(1, 13):
+        next_url = next(iter(current["links"].values()))
+        res = client.get(next_url)
+        assert res.status_code == 200 and len(res.content) < 1024
+        current = res.json()
+        assert current["depth"] == depth
+        assert alerts()[-1]["event"] == "paxarc.labyrinth"
+        assert re.fullmatch(r"tree\.\d{2}\.[0-9a-f]{12}", alerts()[-1]["resource"])
+    assert list(current["links"]) == ["root"]
+    for bad in ("tree.00.abcdef012345", "tree.13.abcdef012345", "tree.01.zzzzzzzzzzzz"):
+        assert client.get(ROOT + "?record=" + bad).status_code == 404
+
+
+@pytest.mark.parametrize("modes", [("tarpit", "probes")])
+def test_tarpit_contract(api, modes):
+    import time
+
+    client, _ = api
+    t0 = time.monotonic()
+    assert client.get("/health").text == "ok"
+    assert time.monotonic() - t0 < 0.04
+    t0 = time.monotonic()
+    assert client.get(ROOT).status_code == 200
+    assert time.monotonic() - t0 >= 0.045
+    t0 = time.monotonic()
+    assert client.get("/.env").status_code == 403
+    assert time.monotonic() - t0 >= 0.045

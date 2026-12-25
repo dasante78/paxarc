@@ -19,9 +19,10 @@ WATCHED = {
 class FileProbeMiddleware:
     """One warning per minute per installation, including when the host returns 200."""
 
-    def __init__(self, app, *, service, webhook, extensions=None):
+    def __init__(self, app, *, service, webhook, extensions=None, tarpit=None):
         self.app = app
         self.alerts = Alerts(service, None, webhook, extensions=extensions)
+        self.tarpit = tarpit
         self.lock = threading.Lock()
         self.next_alert = 0.0
 
@@ -35,6 +36,8 @@ class FileProbeMiddleware:
                 # An unavailable log sink must not break the host request.
                 with suppress(Exception):
                     self.observe(resource)
+                if self.tarpit is not None:
+                    await self.tarpit.wait()
         await self.app(scope, receive, send)
 
     def observe(self, resource):

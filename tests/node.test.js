@@ -235,3 +235,109 @@ test("contain expiry and redacted job delivery", t => {
   assert.deepEqual(bodies.map(b => JSON.parse(b).event), ["paxarc.job_start", "paxarc.job_progress"]);
   assert.ok(!bodies.join("").includes(job));
 });
+
+test("tarpit validates options, delays decoy and probe routes, and falls back when full", async t => {
+  t.mock.method(console, "warn", () => {});
+  for (const bad of [
+    {tarpitSeconds: "1"}, {tarpitSeconds: true}, {tarpitSeconds: -1}, {tarpitSeconds: 16}, {tarpitSeconds: NaN},
+    {tarpitMaxConcurrent: "5"}, {tarpitMaxConcurrent: 1.5}, {tarpitMaxConcurrent: 0}, {tarpitMaxConcurrent: 501},
+  ])
+    assert.throws(() => installDecoy({...config, ...bad}));
+
+  const handler = installDecoy({
+    ...config,
+    noticePath: "/notice",
+    ghostPaths: ["/retired"],
+    fileProbeAlerts: true,
+    tarpitSeconds: 0.08,
+    tarpitMaxConcurrent: 2,
+  });
+
+  function call(url) {
+    const start = performance.now();
+    return new Promise(resolve => {
+      const done = (status) => resolve({status, ms: performance.now() - start});
+      const res = {
+        status: 0,
+        writeHead(code) { this.status = code; },
+        end() { done(this.status); },
+      };
+      handler({method: "GET", url, headers: {}}, res, () => done(200));
+    });
+  }
+
+  // Normal route is not delayed.
+  const normal = await call("/health");
+  assert.equal(normal.status, 200);
+  assert.ok(normal.ms < 40);
+
+  // Concurrency cap=2: 3 concurrent decoy requests delay 2 and immediately serve the 3rd.
+  const results = await Promise.all([call(config.path), call("/notice"), call("/retired")]);
+  const times = results.map(r => r.ms).sort((a, b) => a - b);
+  assert.ok(times[0] < 40, `expected immediate fallback, got ${times[0]}ms`);
+  assert.ok(times[1] >= 60 && times[2] >= 60, `expected delayed requests, got ${times}`);
+
+  // Probe route is delayed when cap has room again.
+  const probe = await call("/.env");
+  assert.equal(probe.status, 200);
+  assert.ok(probe.ms >= 60);
+});
+
+test("decoyEnv embeds DecoyKey tripwire and recursiveTree is deterministic and bounded", t => {
+  t.mock.method(console, "warn", () => {});
+  for (const bad of [{decoyEnv: "true"}, {recursiveTree: 1}])
+    assert.throws(() => installDecoy({...config, ...bad}));
+
+  // Default off: .env, credentials.json and tree return 404 when records are active.
+  const plain = installDecoy({...config, decoyFiles: true});
+  for (const name of [".env", "credentials.json", "tree"]) {
+    let status;
+    plain({method: "GET", url: config.path + "?record=" + name, headers: {}}, {
+      writeHead(code) { status = code; }, end() {},
+    });
+    assert.equal(status, 404);
+  }
+
+  const key = new DecoyKey({service: "fixture", seed: "bc".repeat(32)});
+  const handler = installDecoy({
+    ...config, decoyFiles: true, decoyEnv: true, recursiveTree: true, decoyKey: key, timelines: true,
+  });
+  function get(url) {
+    let status, data;
+    handler({method: "GET", url, headers: {}}, {
+      writeHead(code) { status = code; },
+      end(body) { data = JSON.parse(body); },
+    });
+    return {status, data};
+  }
+  const env = get(config.path + "?record=.env");
+  assert.equal(env.status, 200);
+  assert.equal(env.data.format, "dotenv");
+  assert.ok(env.data.content.includes(`MAINTENANCE_API_KEY=${key.value}`));
+  assert.equal(env.data.data.MAINTENANCE_API_KEY, key.value);
+
+  const creds = get(config.path + "?record=credentials.json");
+  assert.equal(creds.status, 200);
+  assert.equal(creds.data.api_key, key.value);
+
+  const t1 = get(config.path + "?record=tree");
+  const t2 = get(config.path + "?record=tree");
+  assert.equal(t1.status, 200);
+  assert.equal(t1.data.virtual_path, t2.data.virtual_path);
+  assert.deepEqual(t1.data.entries, t2.data.entries);
+  assert.equal(t1.data.depth, 0);
+  assert.equal(t1.data.max_depth, 12);
+
+  // Follow down to max depth 12 and verify recursion stops at root link.
+  let current = t1.data;
+  for (let d = 1; d <= 12; d++) {
+    const nextUrl = Object.values(current.links)[0];
+    const next = get(nextUrl);
+    assert.equal(next.status, 200);
+    assert.equal(next.data.depth, d);
+    current = next.data;
+  }
+  assert.deepEqual(Object.keys(current.links), ["root"]);
+  assert.equal(get(config.path + "?record=tree.13.abcdef012345").status, 404);
+  assert.equal(get(config.path + "?record=tree.00.abcdef012345").status, 404);
+});

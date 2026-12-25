@@ -26,7 +26,7 @@ export function timelines() {
 }
 
 export function splitRef(query) {
-  const match = query.length <= 68 && /^(?:(record=(?:[a-z]+(?:\.json)?|x-[a-z][a-z0-9-]{0,19}))&)?ref=([0-9a-f]{32})$/.exec(query);
+  const match = query.length <= 68 && /^(?:(record=(?:[a-z]+(?:\.json)?|\.env|tree\.[0-9]{2}\.[0-9a-f]{12}|x-[a-z][a-z0-9-]{0,19}))&)?ref=([0-9a-f]{32})$/.exec(query);
   return match ? [match[1] ?? "", match[2]] : [query, undefined];
 }
 

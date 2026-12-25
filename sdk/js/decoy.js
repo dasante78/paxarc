@@ -39,17 +39,19 @@ function fileObserver(service, webhook, extensions) {
   const notify = alerts(service, undefined, webhook, 0, false, extensions);
   let nextAlert = 0;
   return (path, method) => {
-    if (method !== "GET" && method !== "HEAD") return;
+    if (method !== "GET" && method !== "HEAD") return false;
     const resource = watched.get(path);
-    if (!resource) return;
+    if (!resource) return false;
     const now = performance.now();
-    if (now < nextAlert) return;
-    nextAlert = now + 60000;
-    try {
-      notify("paxarc.file_probe", opaque(), {resource});
-    } catch {
-      // An unavailable log sink must not break the host request.
+    if (now >= nextAlert) {
+      nextAlert = now + 60000;
+      try {
+        notify("paxarc.file_probe", opaque(), {resource});
+      } catch {
+        // An unavailable log sink must not break the host request.
+      }
     }
+    return true;
   };
 }
 
@@ -68,10 +70,14 @@ export function recoveryNotice(path) {
   };
 }
 
+const MAX_TARPIT_SECONDS = 15;
+const MAX_TARPIT_CONCURRENT = 500;
+
 export function installDecoy({
   service, path, noticePath, webhook, extensions, labyrinth = false, honeypots, honeytokens,
   changelog = false, ghostPaths = [], timelines = false, contain = false, guard,
-  completionAlerts = false, decoyKey, decoyFiles = false, fileProbeAlerts = false,
+  completionAlerts = false, decoyKey, decoyFiles = false, decoyEnv = false,
+  recursiveTree = false, tarpitSeconds = 0, tarpitMaxConcurrent = 50, fileProbeAlerts = false,
 } = {}) {
   // Emit only the original event for installations using the old option.
   const legacy = honeytokens !== undefined;
@@ -85,7 +91,16 @@ export function installDecoy({
   if (typeof contain !== "boolean") throw new TypeError("contain must be a boolean");
   if (typeof decoyFiles !== "boolean" || typeof fileProbeAlerts !== "boolean")
     throw new TypeError("decoyFiles and fileProbeAlerts must be booleans");
+  if (typeof decoyEnv !== "boolean" || typeof recursiveTree !== "boolean")
+    throw new TypeError("decoyEnv and recursiveTree must be booleans");
   if (typeof completionAlerts !== "boolean") throw new TypeError("completionAlerts must be a boolean");
+  if (typeof tarpitSeconds !== "number") throw new TypeError("tarpitSeconds must be a number");
+  if (!Number.isFinite(tarpitSeconds) || tarpitSeconds < 0 || tarpitSeconds > MAX_TARPIT_SECONDS)
+    throw new Error(`tarpitSeconds must be between 0 and ${MAX_TARPIT_SECONDS}`);
+  if (typeof tarpitMaxConcurrent !== "number" || !Number.isInteger(tarpitMaxConcurrent))
+    throw new TypeError("tarpitMaxConcurrent must be an integer");
+  if (tarpitMaxConcurrent < 1 || tarpitMaxConcurrent > MAX_TARPIT_CONCURRENT)
+    throw new Error(`tarpitMaxConcurrent must be between 1 and ${MAX_TARPIT_CONCURRENT}`);
   if (decoyKey !== undefined && !(decoyKey instanceof DecoyKey))
     throw new TypeError("Use a DecoyKey instance, never a real API key");
   if (noticePath != null) {
@@ -104,31 +119,48 @@ export function installDecoy({
   }
   const {pages: custom} = bindExtensions(extensions, service);
   const hasCustom = Object.keys(custom).length > 0;
-  const slots = Number(labyrinth) + Number(honeypots) + Number(changelog) +
-    Number(completionAlerts) + Number(decoyFiles) + (ghosts.size ? 2 : 0) + (contain ? 4 : 0) + Number(hasCustom);
+  const slots = Number(labyrinth || recursiveTree) + Number(honeypots) + Number(changelog) +
+    Number(completionAlerts) + Number(decoyFiles || decoyEnv) + (ghosts.size ? 2 : 0) + (contain ? 4 : 0) + Number(hasCustom);
   const notify = alerts(service, path, webhook, slots, timelines, extensions);
   const observeFile = fileProbeAlerts ? fileObserver(service, webhook, extensions) : null;
-  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey || decoyFiles || contain || hasCustom ?
-    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, contain, custom}, notify) : null;
+  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey || decoyFiles || decoyEnv || recursiveTree || contain || hasCustom ?
+    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, decoyEnv, recursiveTree, contain, custom}, notify) : null;
   if (extra) metadata.links = extra.links;
   const instructions = extra ? {...notice, links: extra.links} : notice;
   const rounds = new Map(), codes = new Map(), starts = [];
   const windows = new Map();
+  const tarpitMs = Math.round(tarpitSeconds * 1000);
+  let activeTarpit = 0;
+  function withTarpit(run) {
+    if (tarpitMs <= 0 || activeTarpit >= tarpitMaxConcurrent) return run();
+    activeTarpit++;
+    return new Promise((resolve, reject) => setTimeout(() => {
+      activeTarpit--;
+      try {
+        resolve(run());
+      } catch (error) {
+        reject(error);
+      }
+    }, tarpitMs));
+  }
 
   return (req, res, next) => {
     const requested = req.url.split("?", 1)[0];
     const isNotice = requested === noticePath;
     const isGhost = ghosts.has(requested);
     if (requested !== path && !isNotice && !isGhost) {
-      observeFile?.(requested, req.method);
-      if (next) return next();
-      res.writeHead(404);
-      return res.end();
+      const probed = observeFile?.(requested, req.method);
+      const fallback = () => {
+        if (next) return next();
+        res.writeHead(404);
+        return res.end();
+      };
+      return probed ? withTarpit(fallback) : fallback();
     }
-    const send = (status, data) => {
+    const send = (status, data) => withTarpit(() => {
       res.writeHead(status, headers);
       return res.end(req.method === "HEAD" ? undefined : JSON.stringify(data));
-    };
+    });
     const now = performance.now();
     const raw = req.url.slice(requested.length + 1);
     const [query, ref] = timelines ? splitRef(raw) : [raw, undefined];

@@ -314,3 +314,117 @@ def test_job_expiry(monkeypatch):
         assert post(client, "status", **h).status_code == 202
         clock.monotonic.return_value = 120
         assert post(client, "status", **h).status_code == 404
+
+
+def test_tarpit_validation_and_concurrency_cap():
+    import asyncio
+    import time
+
+    from paxarc.decoy import _Tarpit
+
+    for kwargs in (
+        {"tarpit_seconds": "1"},
+        {"tarpit_seconds": True},
+        {"tarpit_max_concurrent": "10"},
+        {"tarpit_max_concurrent": False},
+        {"tarpit_max_concurrent": 1.5},
+    ):
+        with pytest.raises(TypeError):
+            install(**kwargs)
+    for kwargs in (
+        {"tarpit_seconds": -0.1},
+        {"tarpit_seconds": 15.1},
+        {"tarpit_seconds": float("nan")},
+        {"tarpit_seconds": float("inf")},
+        {"tarpit_max_concurrent": 0},
+        {"tarpit_max_concurrent": 501},
+    ):
+        with pytest.raises(ValueError):
+            install(**kwargs)
+
+    # Concurrency cap fallback: 2 requests wait, 3rd falls back immediately.
+    async def exercise_cap():
+        tarpit = _Tarpit(seconds=0.15, max_concurrent=2)
+
+        async def timed():
+            t0 = time.monotonic()
+            await tarpit.wait()
+            return time.monotonic() - t0
+
+        durations = await asyncio.gather(timed(), timed(), timed())
+        return sorted(durations)
+
+    durations = asyncio.run(exercise_cap())
+    assert durations[0] < 0.05
+    assert durations[1] >= 0.12 and durations[2] >= 0.12
+
+    # Default off has no delay; opt-in delays decoy and probe routes but not /health.
+    app = FastAPI()
+    app.get("/health")(lambda: "ok")
+    install_decoy(
+        app,
+        path=ROOT,
+        service="fixture",
+        notice_path="/fixture-metadata",
+        ghost_paths=["/retired"],
+        file_probe_alerts=True,
+        tarpit_seconds=0.06,
+        tarpit_max_concurrent=5,
+    )
+    with TestClient(app) as client:
+        t0 = time.monotonic()
+        assert client.get("/health").status_code == 200
+        assert time.monotonic() - t0 < 0.04
+        for url, expected in ((ROOT, 200), ("/fixture-metadata", 200), ("/retired", 410), ("/.env", 404)):
+            t0 = time.monotonic()
+            assert client.get(url).status_code == expected
+            assert time.monotonic() - t0 >= 0.045
+
+
+def test_decoy_env_and_recursive_tree_validation_and_extensions(caplog):
+    from paxarc import Extensions
+
+    for kwargs in ({"decoy_env": "true"}, {"recursive_tree": 1}):
+        with pytest.raises(TypeError):
+            install(**kwargs)
+    # Default off: .env, credentials.json and tree return 404 when records are active,
+    # and are absent from links when no extra options are enabled.
+    with TestClient(install()) as client:
+        assert "links" not in client.get(ROOT).json()
+    with TestClient(install(decoy_files=True)) as client:
+        for name in (".env", "credentials.json", "tree"):
+            assert client.get(ROOT + "?record=" + name).status_code == 404
+
+    seen = []
+    ext = Extensions(service="fixture").destination("sink", seen.append)
+    seed = "bc" * 32
+    marker = DecoyKey(service="fixture", seed=seed, extensions=ext)
+    with TestClient(
+        install(
+            decoy_files=True,
+            decoy_env=True,
+            recursive_tree=True,
+            decoy_key=marker,
+            timelines=True,
+            extensions=ext,
+        )
+    ) as client:
+        env_doc = client.get(ROOT + "?record=.env").json()
+        assert env_doc["format"] == "dotenv"
+        assert f"MAINTENANCE_API_KEY={marker.value}" in env_doc["content"]
+        assert env_doc["data"]["MAINTENANCE_API_KEY"] == marker.value
+        cred_doc = client.get(ROOT + "?record=credentials.json").json()
+        assert cred_doc["api_key"] == marker.value
+        assert cred_doc["data"]["api_key"] == marker.value
+        root_tree = client.get(ROOT + "?record=tree").json()
+        assert root_tree["depth"] == 0 and root_tree["max_depth"] == 12
+        first_child_url = next(iter(root_tree["links"].values()))
+        child = client.get(first_child_url).json()
+        assert child["depth"] == 1
+        marker.observe_rejected(env_doc["data"]["MAINTENANCE_API_KEY"])
+    ext.flush()
+    types = [e["type"] for e in seen]
+    assert "paxarc.file" in types
+    assert "paxarc.labyrinth" in types
+    assert "paxarc.decoy_key" in types
+    assert marker.value not in json.dumps(seen) and seed not in json.dumps(seen)
