@@ -1,0 +1,23 @@
+# Paxarc sidecar reverse-proxy template for Caddy v2.
+# Replace the exact paths below to match PAXARC_PATH, PAXARC_NOTICE_PATH,
+# and PAXARC_GHOST_PATHS in your sidecar environment.
+
+:80 {
+	# Exact-path matcher for Paxarc AI Distraction routes and watched file probes.
+	@paxarc {
+		path /internal/maintenance-recovery /internal/maintenance-notice /api/v1/legacy-export /.env /.env.local /.env.production /.git/config /.git/HEAD
+	}
+
+	handle @paxarc {
+		reverse_proxy paxarc:8040 {
+			transport http {
+				response_header_timeout 25s
+			}
+		}
+	}
+
+	# All normal traffic goes directly to your application.
+	handle {
+		reverse_proxy app:8080
+	}
+}

@@ -3,6 +3,7 @@ import {createServer} from "node:http";
 import {DecoyKey, installDecoy} from "@paxarc/basic";
 
 const port = Number(process.env.PORT || 8040);
+const host = process.env.HOST || "127.0.0.1";
 const optionalFlag = value => value === undefined ? undefined : value === "1";
 const service = process.env.PAXARC_SERVICE || "local";
 const seed = process.env.PAXARC_DECOY_SEED;
@@ -32,6 +33,6 @@ const handler = installDecoy({
 });
 const requestTimeout = Math.max(10000, Math.ceil((tarpitSeconds + 5) * 1000));
 const server = createServer({headersTimeout: 5000, requestTimeout}, handler);
-server.listen(port, "127.0.0.1", () => {
-  console.log("Decoy ready on loopback port " + server.address().port);
+server.listen(port, host, () => {
+  console.log("Decoy ready on " + host + ":" + server.address().port);
 });

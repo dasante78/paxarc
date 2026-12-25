@@ -1,0 +1,63 @@
+# Example Docker Compose stack running the Paxarc sidecar alongside an upstream
+# application (Spring Boot, ASP.NET Core, Rails, Laravel, Rust, etc.) behind Nginx.
+#
+# Run from the repository root:
+#   docker compose -f proxy/docker-compose.yml up
+
+services:
+  proxy:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - paxarc
+      - app
+    networks:
+      - internal
+
+  paxarc:
+    image: node:22-alpine
+    working_dir: /srv/paxarc
+    command: ["node", "serve.mjs"]
+    volumes:
+      - ..:/srv/paxarc:ro
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8040"
+      PAXARC_SERVICE: "orders-api"
+      PAXARC_PATH: "/internal/maintenance-recovery"
+      PAXARC_NOTICE_PATH: "/internal/maintenance-notice"
+      PAXARC_GHOST_PATHS: "/api/v1/legacy-export"
+      PAXARC_COMPLETION_ALERTS: "1"
+      PAXARC_DECOY_FILES: "1"
+      PAXARC_DECOY_ENV: "1"
+      PAXARC_RECURSIVE_TREE: "1"
+      PAXARC_FILE_PROBE_ALERTS: "1"
+      PAXARC_TIMELINES: "1"
+      PAXARC_CHANGELOG: "1"
+      PAXARC_LABYRINTH: "1"
+      PAXARC_HONEYPOTS: "1"
+      PAXARC_TARPIT_SECONDS: "0"
+      PAXARC_TARPIT_MAX_CONCURRENT: "50"
+      # Optional: set in your secret manager, never commit a real webhook or seed.
+      # PAXARC_WEBHOOK: "https://alerts.example.com/paxarc"
+      # PAXARC_DECOY_SEED: "<64-hex-chars>"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
+
+  # Replace with your real application image (Spring Boot, ASP.NET Core, Rails,
+  # Laravel, Rust, Go, etc.) listening on port 8080 on the internal network.
+  app:
+    image: hashicorp/http-echo:1.0
+    command: ["-listen=:8080", "-text=upstream app ok"]
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge

@@ -78,6 +78,20 @@ class _Tarpit:
             with self._lock:
                 self._active -= 1
 
+    def wait_sync(self):
+        """Bounded synchronous delay for WSGI/Django; prefer async ASGI for high concurrency."""
+        if self.seconds <= 0:
+            return
+        with self._lock:
+            if self._active >= self.max_concurrent:
+                return
+            self._active += 1
+        try:
+            time.sleep(self.seconds)
+        finally:
+            with self._lock:
+                self._active -= 1
+
 
 def reply(data, code=200):
     return JSONResponse(data, status_code=code, headers=HEADERS)
@@ -269,8 +283,7 @@ def recovery_notice(path: str):
     }
 
 
-def install_decoy(
-    app,
+def _configure_decoy(
     *,
     path: str,
     service: str,
@@ -293,8 +306,9 @@ def install_decoy(
     file_probe_alerts: bool = False,
     decoy_key: DecoyKey | None = None,
     ghost_paths: list[str] | tuple[str, ...] = (),
+    check_paths=None,
 ):
-    """Mount the selected decoys, checking all routes before changing the app."""
+    """Validate options and build the shared Decoy core used by ASGI and WSGI adapters."""
     metadata = recovery_notice(path)
     if guard is not None and (
         not isinstance(guard, (SessionGuard, RedisGuard)) or not contain
@@ -327,10 +341,8 @@ def install_decoy(
         if ghost in paths:
             raise ValueError("Ghost paths must be distinct from all other decoy paths")
         paths.append(ghost)
-    for candidate in paths:
-        scope = {"type": "http", "path": candidate, "method": "GET", "root_path": ""}
-        if any(route.matches(scope)[0] != Match.NONE for route in app.routes):
-            raise ValueError("Decoy path already in use")
+    if check_paths is not None:
+        check_paths(paths)
     # Keep the old event name for existing log and webhook filters.
     if honeytokens is not None and honeypots is not None:
         raise ValueError("Set only one honeypot option")
@@ -391,6 +403,81 @@ def install_decoy(
         completion_alerts=completion_alerts,
         tarpit=tarpit,
     )
+    return {
+        "decoy": decoy,
+        "metadata": metadata,
+        "path": path,
+        "notice_path": notice_path,
+        "ghost_paths": tuple(ghost_paths),
+        "tarpit": tarpit,
+        "timelines": timelines,
+        "file_probe_alerts": file_probe_alerts,
+        "service": service,
+        "webhook": webhook,
+        "extensions": extensions,
+    }
+
+
+def install_decoy(
+    app,
+    *,
+    path: str,
+    service: str,
+    webhook: str | None = None,
+    extensions=None,
+    notice_path: str | None = None,
+    labyrinth: bool = False,
+    honeypots: bool | None = None,
+    honeytokens: bool | None = None,
+    changelog: bool = False,
+    timelines: bool = False,
+    completion_alerts: bool = False,
+    decoy_files: bool = False,
+    decoy_env: bool = False,
+    recursive_tree: bool = False,
+    tarpit_seconds: int | float = 0,
+    tarpit_max_concurrent: int = 50,
+    contain: bool = False,
+    guard: SessionGuard | RedisGuard | None = None,
+    file_probe_alerts: bool = False,
+    decoy_key: DecoyKey | None = None,
+    ghost_paths: list[str] | tuple[str, ...] = (),
+):
+    """Mount the selected decoys, checking all routes before changing the app."""
+
+    def _check_routes(paths):
+        for candidate in paths:
+            scope = {"type": "http", "path": candidate, "method": "GET", "root_path": ""}
+            if any(route.matches(scope)[0] != Match.NONE for route in app.routes):
+                raise ValueError("Decoy path already in use")
+
+    cfg = _configure_decoy(
+        path=path,
+        service=service,
+        webhook=webhook,
+        extensions=extensions,
+        notice_path=notice_path,
+        labyrinth=labyrinth,
+        honeypots=honeypots,
+        honeytokens=honeytokens,
+        changelog=changelog,
+        timelines=timelines,
+        completion_alerts=completion_alerts,
+        decoy_files=decoy_files,
+        decoy_env=decoy_env,
+        recursive_tree=recursive_tree,
+        tarpit_seconds=tarpit_seconds,
+        tarpit_max_concurrent=tarpit_max_concurrent,
+        contain=contain,
+        guard=guard,
+        file_probe_alerts=file_probe_alerts,
+        decoy_key=decoy_key,
+        ghost_paths=ghost_paths,
+        check_paths=_check_routes,
+    )
+    decoy = cfg["decoy"]
+    metadata = cfg["metadata"]
+    tarpit = cfg["tarpit"]
 
     async def notice(request: Request):
         if tarpit is not None:

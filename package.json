@@ -15,6 +15,8 @@
     "CONTAIN.md",
     "GUARD.md",
     "SHARED.md",
+    "PROXY.md",
+    "proxy",
     "serve.mjs",
     "test-alert.mjs",
     "ARCHITECTURE.md"

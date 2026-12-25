@@ -1,0 +1,38 @@
+# Paxarc sidecar dynamic routing template for Traefik v3 (file provider).
+# Replace the exact paths below to match PAXARC_PATH, PAXARC_NOTICE_PATH,
+# and PAXARC_GHOST_PATHS in your sidecar environment.
+
+http:
+  routers:
+    paxarc-decoy:
+      entryPoints:
+        - web
+      priority: 100
+      rule: >-
+        Path(`/internal/maintenance-recovery`) ||
+        Path(`/internal/maintenance-notice`) ||
+        Path(`/api/v1/legacy-export`) ||
+        Path(`/.env`) ||
+        Path(`/.env.local`) ||
+        Path(`/.env.production`) ||
+        Path(`/.git/config`) ||
+        Path(`/.git/HEAD`)
+      service: paxarc-sidecar
+
+    app-default:
+      entryPoints:
+        - web
+      priority: 10
+      rule: PathPrefix(`/`)
+      service: app-upstream
+
+  services:
+    paxarc-sidecar:
+      loadBalancer:
+        servers:
+          - url: http://paxarc:8040
+
+    app-upstream:
+      loadBalancer:
+        servers:
+          - url: http://app:8080

@@ -124,6 +124,13 @@ app.use(installDecoy({
 
 For plain Node, pass the returned handler `(req, res, next)` with your normal handler as the fallback. For another stack, run `node paxarc/serve.mjs` with the same variables and `PAXARC_SERVICE`. It binds to loopback on `PORT` (default 8040). Forward only the exact configured paths through your HTTPS proxy, preserving the paths and recovery headers. See [runnable examples](https://github.com/dasante78/paxarc-examples).
 
+### Frameworks & Deployment
+
+- **Fetch / Next.js / Hono / Cloudflare Workers / Bun / Deno / Remix:** Use `createFetchDecoy(options)` (exported from `@paxarc/basic` / `sdk/js/fetch.js`). It takes the exact same options as `installDecoy` and returns `async (request, next?) => Response | null`, returning a standard Web `Response` on decoy/notice/ghost routes and calling `next(request)` or returning `null` on normal routes.
+- **Flask, Django & WSGI (Python):** Use `WSGIDecoyMiddleware(app, **options)`, `install_flask_decoy(app, **options)`, or `django_decoy_middleware(**options)` from `paxarc` (`paxarc/wsgi.py`). Sync WSGI tarpits use bounded `time.sleep` with the same concurrency-cap fallback; prefer async ASGI (FastAPI) for high-concurrency tarpits.
+- **Any backend via reverse-proxy sidecar (Spring Boot, ASP.NET Core, Rails, Laravel, Rust, PHP):** Follow [PROXY.md](PROXY.md) with ready-to-use templates in [proxy/](proxy/) (`nginx.conf`, `Caddyfile`, `traefik.yml`, `docker-compose.yml`).
+- **Go (`net/http`, Chi, Gin, Echo):** Use the zero-dependency Go module in [go/](go/README.md) (`github.com/dasante78/paxarc/go`) with `paxarc.Middleware(cfg)`, `paxarc.NewDecoyKey(...)`, and `paxarc.NewPermissionMonitor(...)`.
+
 ## Decoy API keys
 
 1. **Reserve the marker format.** The generated value has an `mtk_` prefix and 64 lowercase hex characters. It has no account or permissions. Confirm your real key issuer and validator can never accept it. Never register it as a working key.
