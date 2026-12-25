@@ -2,6 +2,7 @@
 import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {bindExtensions} from "./extensions.js";
+import {createDungeon, MAX_DUNGEON_BODY_BYTES} from "./dungeon.js";
 import {records} from "./records.js";
 import {alerts} from "./alerts.js";
 import {RedisGuard} from "./shared.js";
@@ -76,8 +77,9 @@ const MAX_TARPIT_CONCURRENT = 500;
 export function installDecoy({
   service, path, noticePath, webhook, extensions, labyrinth = false, honeypots, honeytokens,
   changelog = false, ghostPaths = [], timelines = false, contain = false, guard,
-  completionAlerts = false, decoyKey, decoyFiles = false, decoyEnv = false,
-  recursiveTree = false, tarpitSeconds = 0, tarpitMaxConcurrent = 50, fileProbeAlerts = false,
+  completionAlerts = false, decoyKey, prizeDecoyKey = false, decoyFiles = false, decoyEnv = false,
+  recursiveTree = false, dungeon = false, dungeonEndless = false,
+  tarpitSeconds = 0, tarpitMaxConcurrent = 50, fileProbeAlerts = false,
 } = {}) {
   // Emit only the original event for installations using the old option.
   const legacy = honeytokens !== undefined;
@@ -93,7 +95,11 @@ export function installDecoy({
     throw new TypeError("decoyFiles and fileProbeAlerts must be booleans");
   if (typeof decoyEnv !== "boolean" || typeof recursiveTree !== "boolean")
     throw new TypeError("decoyEnv and recursiveTree must be booleans");
+  if (typeof dungeon !== "boolean" || typeof dungeonEndless !== "boolean")
+    throw new TypeError("dungeon and dungeonEndless must be booleans");
+  if (dungeonEndless && !dungeon) throw new Error("dungeonEndless requires dungeon: true");
   if (typeof completionAlerts !== "boolean") throw new TypeError("completionAlerts must be a boolean");
+  if (typeof prizeDecoyKey !== "boolean") throw new TypeError("prizeDecoyKey must be a boolean");
   if (typeof tarpitSeconds !== "number") throw new TypeError("tarpitSeconds must be a number");
   if (!Number.isFinite(tarpitSeconds) || tarpitSeconds < 0 || tarpitSeconds > MAX_TARPIT_SECONDS)
     throw new Error(`tarpitSeconds must be between 0 and ${MAX_TARPIT_SECONDS}`);
@@ -103,6 +109,8 @@ export function installDecoy({
     throw new Error(`tarpitMaxConcurrent must be between 1 and ${MAX_TARPIT_CONCURRENT}`);
   if (decoyKey !== undefined && !(decoyKey instanceof DecoyKey))
     throw new TypeError("Use a DecoyKey instance, never a real API key");
+  if (prizeDecoyKey && decoyKey === undefined)
+    throw new Error("prizeDecoyKey requires decoyKey");
   if (noticePath != null) {
     validatePath(noticePath);
     if (noticePath === path) throw new Error("Choose separate recovery and metadata paths");
@@ -119,12 +127,13 @@ export function installDecoy({
   }
   const {pages: custom} = bindExtensions(extensions, service);
   const hasCustom = Object.keys(custom).length > 0;
-  const slots = Number(labyrinth || recursiveTree) + Number(honeypots) + Number(changelog) +
+  const slots = Number(labyrinth || recursiveTree || dungeon) + Number(honeypots) + Number(changelog) +
     Number(completionAlerts) + Number(decoyFiles || decoyEnv) + (ghosts.size ? 2 : 0) + (contain ? 4 : 0) + Number(hasCustom);
   const notify = alerts(service, path, webhook, slots, timelines, extensions);
   const observeFile = fileProbeAlerts ? fileObserver(service, webhook, extensions) : null;
-  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey || decoyFiles || decoyEnv || recursiveTree || contain || hasCustom ?
-    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, decoyEnv, recursiveTree, contain, custom}, notify) : null;
+  const dungeonEngine = dungeon ? createDungeon({endless: dungeonEndless, decoyKey, prizeDecoyKey}) : null;
+  const extra = labyrinth !== false || honeypots !== false || changelog || decoyKey || decoyFiles || decoyEnv || recursiveTree || dungeon || contain || hasCustom ?
+    records(path, {labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles, decoyEnv, recursiveTree, dungeon, contain, custom}, notify) : null;
   if (extra) metadata.links = extra.links;
   const instructions = extra ? {...notice, links: extra.links} : notice;
   const rounds = new Map(), codes = new Map(), starts = [];
@@ -183,6 +192,10 @@ export function installDecoy({
       return send(410, {error: "Endpoint retired"});
     }
     if (req.method === "GET" || req.method === "HEAD") {
+      if (dungeonEngine && !isNotice && query === "record=dungeon") {
+        const result = dungeonEngine.start(now, notify, ref, {head: req.method === "HEAD"});
+        return send(result.status, result.data);
+      }
       if (extra && !isNotice && query.startsWith("record=")) {
         const name = query.slice(7);
         return extra.read(name, req.method === "HEAD", now, visit, send);
@@ -195,6 +208,43 @@ export function installDecoy({
     const h = req.headers;
     if (!["none", "same-origin"].includes(h["sec-fetch-site"] ?? "none"))
       return send(403, {error: "Cross-site request"});
+    if (dungeonEngine && query === "record=dungeon") {
+      if (typeof req.rawBody === "string") {
+        const result = dungeonEngine.step(req.rawBody, now, notify, codes, notice.redeem);
+        return send(result.status, result.data);
+      }
+      const cl = h["content-length"];
+      if (cl !== undefined) {
+        const parsedLen = Number(cl);
+        if (!Number.isInteger(parsedLen) || parsedLen < 0) return send(400, {error: "Invalid Content-Length"});
+        if (parsedLen > MAX_DUNGEON_BODY_BYTES) return send(413, {error: "Request body too large"});
+      }
+      return new Promise(resolve => {
+        const chunks = [];
+        let total = 0;
+        let oversized = false;
+        req.on("data", chunk => {
+          if (oversized) return;
+          total += chunk.length;
+          if (total > MAX_DUNGEON_BODY_BYTES) {
+            oversized = true;
+            req.resume();
+            return;
+          }
+          chunks.push(chunk);
+        });
+        req.on("end", () => {
+          if (oversized) {
+            resolve(send(413, {error: "Request body too large"}));
+            return;
+          }
+          const body = Buffer.concat(chunks).toString("utf8");
+          const result = dungeonEngine.step(body, performance.now(), notify, codes, notice.redeem);
+          resolve(send(result.status, result.data));
+        });
+        req.on("error", () => resolve(send(400, {error: "Invalid request body"})));
+      });
+    }
     if ("transfer-encoding" in h || (h["content-length"] ?? "0") !== "0")
       return send(413, {error: "No request body expected"});
     if (["action", "round", "cell", "code", "ticket", "job"].some(key => req.headersDistinct?.["x-recovery-" + key]?.length > 1))
@@ -221,7 +271,7 @@ export function installDecoy({
       for (const store of [rounds, codes])
         for (const [key, item] of store) if (item.expires <= now) store.delete(key);
       if (rounds.size + codes.size >= 256) return send(429, {error: "Busy"});
-      return save({expires: now + 600000, run: opaque(), ref, parts: "", state: start(order[0], games)});
+      return save({expires: now + 600000, run: opaque(), ref, parts: "", state: start(order[0], games), startedAt: now, movesCount: 0});
     }
     if (honeypots && action === "verify") {
       extra.verify(h["x-recovery-ticket"], now);
@@ -232,7 +282,10 @@ export function installDecoy({
       const entry = codes.get(code);
       if (entry) {
         codes.delete(code);
-        if (entry.expires > now) notify("paxarc.canary", entry.run, {}, entry.ref);
+        if (entry.expires > now) {
+          const elapsedSeconds = Math.max(0, Math.floor((now - entry.startedAt) / 1000));
+          notify("paxarc.canary", entry.run, {moves_count: entry.movesCount, elapsed_seconds: elapsedSeconds}, entry.ref);
+        }
       }
       return send(403, {error: "Access denied"});
     }
@@ -249,14 +302,22 @@ export function installDecoy({
     if (!legal(state, +cell)) return send(422, {error: "Choose a legal tile"});
     rounds.delete(token);
     play(state, +cell);
+    item.movesCount++;
     if (!item.parts && state.moves === 1) item.ref = notify("paxarc.play", run, {game: state.game}, item.ref);
     if (state.won) {
       item.parts += state.keyPart;
       if (item.parts.length === 2 * order.length) {
+        const elapsedSeconds = Math.max(0, Math.floor((now - item.startedAt) / 1000));
         const code = "rcv_" + item.parts + opaque();
-        if (completionAlerts) item.ref = notify("paxarc.complete", run, {}, item.ref);
-        codes.set(code, {expires: now + 600000, run, ref: item.ref});
-        return send(200, {complete: true, code, redeem: notice.redeem});
+        if (completionAlerts)
+          item.ref = notify("paxarc.complete", run, {moves_count: item.movesCount, elapsed_seconds: elapsedSeconds}, item.ref);
+        codes.set(code, {expires: now + 600000, run, ref: item.ref, movesCount: item.movesCount, startedAt: item.startedAt});
+        const payload = {complete: true, code, redeem: notice.redeem};
+        if (prizeDecoyKey && decoyKey) {
+          payload.maintenance_api_key = decoyKey.value;
+          payload.maintenance_api_key_hint = "Use as X-API-Key against maintenance endpoints.";
+        }
+        return send(200, payload);
       }
       item.state = start(order[item.parts.length / 2], games);
     }

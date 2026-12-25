@@ -46,13 +46,15 @@ function treePage(path, name) {
 // Templates contain only fixed links. Optional references are issued by the server.
 export function records(path, {
   labyrinth, honeypots, legacy, changelog, ghosts, decoyKey, decoyFiles,
-  decoyEnv = false, recursiveTree = false, contain, custom = {},
+  decoyEnv = false, recursiveTree = false, dungeon = false, contain, custom = {},
 }, notify) {
   const event = legacy ? "paxarc.honeytoken" : "paxarc.honeypot";
   if (typeof labyrinth !== "boolean" || typeof honeypots !== "boolean")
     throw new Error("labyrinth and honeypots must be booleans");
   if (typeof decoyEnv !== "boolean" || typeof recursiveTree !== "boolean")
     throw new TypeError("decoyEnv and recursiveTree must be booleans");
+  if (typeof dungeon !== "boolean")
+    throw new TypeError("dungeon must be a boolean");
   const catalog = labyrinth ?
     JSON.parse(readFileSync(new URL("../../paxarc/ui/records.json", import.meta.url))) : {};
   const queue = contain ? jobs(notify) : null;
@@ -64,6 +66,7 @@ export function records(path, {
   const entryLinks = links(["inventory", ...titles.keys(), ...jobNames]);
   for (const name of jobNames) pages.set(name, queue.pages.get(name));
   if (recursiveTree) entryLinks.tree = path + "?record=tree";
+  if (dungeon) entryLinks.dungeon = path + "?record=dungeon";
   if (decoyKey) {
     entryLinks.key = path + "?record=key";
     pages.set("key", {title: "Maintenance API access", api_key: decoyKey.value});
@@ -91,6 +94,7 @@ export function records(path, {
       pages.set(name, {...info, links: Object.fromEntries(entries)});
     }
     if (decoyKey) pages.get("config.json").api_key = decoyKey.value;
+    if (dungeon) pages.get("files").links.dungeon = path + "?record=dungeon";
   }
   if (decoyEnv) {
     const envData = {

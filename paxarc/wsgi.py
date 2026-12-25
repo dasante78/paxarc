@@ -10,7 +10,8 @@ from http import HTTPStatus
 import json
 import time
 
-from .decoy import HEADERS, _configure_decoy
+from .decoy import HEADERS, NOTICE, _configure_decoy
+from .dungeon import MAX_DUNGEON_BODY_BYTES
 from .probes import WATCHED, FileProbeMiddleware
 from .shared import RedisGuard
 from .timeline import linked, split_ref
@@ -59,7 +60,16 @@ class _SyncDecoyEngine:
         body = bytes(response.body)
         return response.status_code, b"" if head else body, len(body)
 
-    def handle(self, method: str, path: str, query_bytes: bytes, headers: dict, request_obj=None, has_body: bool = False):
+    def handle(
+        self,
+        method: str,
+        path: str,
+        query_bytes: bytes,
+        headers: dict,
+        request_obj=None,
+        has_body: bool = False,
+        body: bytes = b"",
+    ):
         """Return (status, body_bytes, content_length) if handled, or None to pass through."""
         method = method.upper()
         is_notice = self.notice_path is not None and path == self.notice_path
@@ -103,6 +113,15 @@ class _SyncDecoyEngine:
             split_ref(query_bytes) if self.decoy.alerts.timeline else (query_bytes, None)
         )
         if method in ("GET", "HEAD"):
+            if self.decoy.dungeon is not None and query == b"record=dungeon":
+                with self.decoy.lock:
+                    data, code = self.decoy.dungeon.start(
+                        time.monotonic(),
+                        self.decoy.alerts,
+                        ref,
+                        head=head,
+                    )
+                    return self._serialize(data, code, head=head)
             if self.decoy.records and query.startswith(b"record="):
                 if len(query) > 32 or not query.isascii():
                     return self._serialize({"error": "Unknown record"}, 404, head=head)
@@ -127,6 +146,18 @@ class _SyncDecoyEngine:
 
         if headers.get("sec-fetch-site", "none") not in ("none", "same-origin"):
             return self._serialize({"error": "Cross-site request"}, 403)
+        if self.decoy.dungeon is not None and query == b"record=dungeon":
+            if len(body) > MAX_DUNGEON_BODY_BYTES:
+                return self._serialize({"error": "Request body too large"}, 413)
+            with self.decoy.lock:
+                data, code = self.decoy.dungeon.step(
+                    body,
+                    time.monotonic(),
+                    self.decoy.alerts,
+                    self.decoy.codes,
+                    NOTICE["redeem"],
+                )
+            return self._serialize(data, code)
         content_length = headers.get("content-length", "")
         if "transfer-encoding" in headers or (content_length not in ("", "0")) or has_body:
             return self._serialize({"error": "No request body expected"}, 413)
@@ -169,7 +200,19 @@ class WSGIDecoyMiddleware:
         path = environ.get("PATH_INFO", "")
         query_bytes = environ.get("QUERY_STRING", "").encode("latin-1")
         headers = _wsgi_headers(environ)
-        result = self._engine.handle(method, path, query_bytes, headers, request_obj=environ)
+        body = b""
+        if (
+            method.upper() == "POST"
+            and path == self._engine.path
+            and self._engine.decoy.dungeon is not None
+            and b"record=dungeon" in query_bytes
+        ):
+            wsgi_input = environ.get("wsgi.input")
+            if wsgi_input is not None:
+                body = wsgi_input.read(MAX_DUNGEON_BODY_BYTES + 1)
+        result = self._engine.handle(
+            method, path, query_bytes, headers, request_obj=environ, body=body
+        )
         if result is None:
             return self.app(environ, start_response)
         status_code, body, content_length = result
@@ -218,10 +261,12 @@ def django_decoy_middleware(**options):
             query_bytes = str(meta.get("QUERY_STRING", "")).encode("latin-1")
             headers = _django_headers(request)
             has_body = False
+            raw_body = b""
             if method.upper() == "POST" and path == engine.path:
                 body = getattr(request, "body", b"")
                 if body:
                     has_body = True
+                    raw_body = body
             result = engine.handle(
                 method,
                 path,
@@ -229,6 +274,7 @@ def django_decoy_middleware(**options):
                 headers,
                 request_obj=request,
                 has_body=has_body,
+                body=raw_body,
             )
             if result is None:
                 return get_response(request)

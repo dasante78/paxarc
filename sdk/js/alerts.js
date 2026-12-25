@@ -55,8 +55,10 @@ export function alerts(service, route, webhook, extraSlots = 0, enabled = false,
       .catch(() => console.warn("Paxarc webhook delivery failed"))
       .finally(() => { if (canary) priority--; else pending--; });
   }
-  return (event, id, {game, path = route, resource, method, group, actions, volume} = {}, ref) => {
+  return (event, id, {game, path = route, resource, method, group, actions, volume, moves_count, elapsed_seconds} = {}, ref) => {
     const record = {event, service, path, id, game, resource, method, at: new Date().toISOString()};
+    if (moves_count !== undefined) record.moves_count = moves_count;
+    if (elapsed_seconds !== undefined) record.elapsed_seconds = elapsed_seconds;
     if (event === "paxarc.permission_probe")
       Object.assign(record, {group, actions, count: actions.length, window_seconds: 60});
     if (event === "paxarc.bulk_access")

@@ -67,6 +67,7 @@ class Records:
         decoy_files=False,
         decoy_env=False,
         recursive_tree=False,
+        dungeon=False,
         contain=False,
         ghost_paths=(),
     ):
@@ -74,6 +75,8 @@ class Records:
             raise TypeError("labyrinth and honeypots must be booleans")
         if not isinstance(decoy_env, bool) or not isinstance(recursive_tree, bool):
             raise TypeError("decoy_env and recursive_tree must be booleans")
+        if not isinstance(dungeon, bool):
+            raise TypeError("dungeon must be a boolean")
         self.path = path
         self.pages = {}
         self.tickets = {}
@@ -99,6 +102,8 @@ class Records:
 
         if recursive_tree:
             self.links["tree"] = f"{path}?record=tree"
+        if dungeon:
+            self.links["dungeon"] = f"{path}?record=dungeon"
         if decoy_key is not None:
             self.links["key"] = f"{path}?record=key"
             self.pages["key"] = {
@@ -141,6 +146,8 @@ class Records:
                 }
             if decoy_key is not None:
                 self.pages["config.json"]["api_key"] = decoy_key.value
+            if dungeon:
+                self.pages["files"]["links"]["dungeon"] = f"{path}?record=dungeon"
         if decoy_env:
             env_data = {
                 "PAXARC_ENV": "maintenance",

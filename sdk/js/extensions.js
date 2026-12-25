@@ -5,7 +5,7 @@ const opaque = () => randomBytes(16).toString("hex");
 const namePattern = /^[a-z][a-z0-9-]{0,19}$/;
 const label = /^[a-z][a-z0-9_.-]{0,47}$/;
 const text = /^[A-Za-z0-9][A-Za-z0-9 .,()_-]{0,159}$/;
-const fields = ["resource", "method", "game", "actions", "count", "bytes_sent", "window_seconds"];
+const fields = ["resource", "method", "game", "actions", "count", "bytes_sent", "window_seconds", "moves_count", "elapsed_seconds"];
 const valid = (pattern, value) => typeof value === "string" && pattern.test(value);
 const plain = value => value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
 

@@ -19,6 +19,8 @@ _FIELDS = (
     "count",
     "bytes_sent",
     "window_seconds",
+    "moves_count",
+    "elapsed_seconds",
 )
 
 

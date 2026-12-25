@@ -93,6 +93,8 @@ class Alerts:
         group=None,
         actions=None,
         volume=None,
+        moves_count=None,
+        elapsed_seconds=None,
     ):
         record = {
             "event": event,
@@ -106,6 +108,10 @@ class Alerts:
             record["method"] = method
         if game is not None:
             record["game"] = game
+        if moves_count is not None:
+            record["moves_count"] = moves_count
+        if elapsed_seconds is not None:
+            record["elapsed_seconds"] = elapsed_seconds
         if event == "paxarc.permission_probe":
             record.update(
                 group=group, actions=actions, count=len(actions), window_seconds=60

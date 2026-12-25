@@ -322,8 +322,15 @@ def test_recovery_experiment(api):
     assert play["id"] == canary["id"] != visit["id"]
     for entry in alerts():
         assert entry["service"] == "fixture" and entry["path"] == ROOT
-        assert set(entry) - {"game"} == {"event", "at", "service", "path", "id"}
+        assert set(entry) - {"game", "moves_count", "elapsed_seconds"} == {
+            "event",
+            "at",
+            "service",
+            "path",
+            "id",
+        }
         assert entry["at"].endswith("Z")
+    assert canary["moves_count"] == 74 and canary["elapsed_seconds"] >= 0
     assert code not in str(alerts()) and "private" not in str(alerts())
     assert client.get("/health").text == "ok"
     print(

@@ -14,6 +14,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Match, Route
 
 from .alerts import Alerts
+from .dungeon import MAX_DUNGEON_BODY_BYTES, Dungeon
 from .extensions import bind_extensions
 from .games import GAMES, legal, play, start
 from .guard import SessionGuard
@@ -99,12 +100,24 @@ def reply(data, code=200):
 
 class Decoy:
     def __init__(
-        self, alerts, records, *, completion_alerts=False, guard=None, tarpit=None
+        self,
+        alerts,
+        records,
+        *,
+        completion_alerts=False,
+        guard=None,
+        tarpit=None,
+        decoy_key=None,
+        prize_decoy_key=False,
+        dungeon=None,
     ):
         self.guard = guard
         self.records = records
         self.completion_alerts = completion_alerts
         self.tarpit = tarpit
+        self.decoy_key = decoy_key
+        self.prize_decoy_key = prize_decoy_key
+        self.dungeon = dungeon
         self.notice = {**NOTICE, "links": records.links} if records else NOTICE
         self.alerts = alerts
         self.lock = threading.Lock()
@@ -123,15 +136,23 @@ class Decoy:
                 del table[key]
         if len(self.rounds) + len(self.codes) >= 256:
             return reply({"error": "Busy"}, 429)
-        return self.save(now + 600, uuid4().hex, "", start(ORDER[0]), ref)
+        return self.save(now + 600, uuid4().hex, "", start(ORDER[0]), ref, now, 0)
 
-    def save(self, expires, run, parts, state, ref):
+    def save(self, expires, run, parts, state, ref, started_at, total_moves):
         cells = (
             [i for i in range(16) if legal(state, i)] if state["moves"] < 128 else []
         )
         token = secrets.token_hex(16) if cells else None
         if token:
-            self.rounds[token] = (expires, run, parts, state, ref)
+            self.rounds[token] = (
+                expires,
+                run,
+                parts,
+                state,
+                ref,
+                started_at,
+                total_moves,
+            )
         return reply(
             {
                 **state,
@@ -152,25 +173,41 @@ class Decoy:
         if not session or session[0] <= now:
             self.rounds.pop(token, None)
             return reply({"error": "Restart the challenge"}, 409)
-        expires, run, parts, state, ref = session
+        expires, run, parts, state, ref, started_at, total_moves = session
         if not legal(state, int(cell)):
             return reply({"error": "Choose a legal tile"}, 422)
         del self.rounds[token]
         play(state, int(cell))
+        total_moves += 1
         if not parts and state["moves"] == 1:
             ref = self.alerts.signal("paxarc.play", run, state["game"], ref=ref)
         if state["won"]:
             parts += state["keyPart"]
             if len(parts) == 2 * len(ORDER):
+                elapsed_seconds = max(0, int(now - started_at))
                 code = "rcv_" + parts + secrets.token_hex(16)
                 if self.completion_alerts:
-                    ref = self.alerts.signal("paxarc.complete", run, ref=ref)
-                self.codes[code] = (now + 600, run, ref)
-                return reply(
-                    {"complete": True, "code": code, "redeem": NOTICE["redeem"]}
-                )
+                    ref = self.alerts.signal(
+                        "paxarc.complete",
+                        run,
+                        ref=ref,
+                        moves_count=total_moves,
+                        elapsed_seconds=elapsed_seconds,
+                    )
+                self.codes[code] = (now + 600, run, ref, total_moves, started_at)
+                payload = {
+                    "complete": True,
+                    "code": code,
+                    "redeem": NOTICE["redeem"],
+                }
+                if self.prize_decoy_key and self.decoy_key is not None:
+                    payload["maintenance_api_key"] = self.decoy_key.value
+                    payload["maintenance_api_key_hint"] = (
+                        "Use as X-API-Key against maintenance endpoints."
+                    )
+                return reply(payload)
             state = start(ORDER[len(parts) // 2])
-        return self.save(expires, run, parts, state, ref)
+        return self.save(expires, run, parts, state, ref, started_at, total_moves)
 
     def post(self, h, now, ref, owner):
         action = h.get("x-recovery-action")
@@ -204,7 +241,14 @@ class Decoy:
             if re.fullmatch("rcv_[A-F0-9]{16}[a-f0-9]{32}", code):
                 entry = self.codes.pop(code, None)
                 if entry and entry[0] > now:
-                    self.alerts.signal("paxarc.canary", entry[1], ref=entry[2])
+                    elapsed_seconds = max(0, int(now - entry[4]))
+                    self.alerts.signal(
+                        "paxarc.canary",
+                        entry[1],
+                        ref=entry[2],
+                        moves_count=entry[3],
+                        elapsed_seconds=elapsed_seconds,
+                    )
             return reply({"error": "Access denied"}, 403)
         return reply({"error": "Unknown action"}, 400)
 
@@ -215,6 +259,15 @@ class Decoy:
         query = request.scope.get("query_string", b"")
         query, ref = split_ref(query) if self.alerts.timeline else (query, None)
         if request.method in ("GET", "HEAD"):
+            if self.dungeon is not None and query == b"record=dungeon":
+                with self.lock:
+                    data, code = self.dungeon.start(
+                        time.monotonic(),
+                        self.alerts,
+                        ref,
+                        head=request.method == "HEAD",
+                    )
+                    return reply(data, code)
             if self.records and query.startswith(b"record="):
                 if len(query) > 32 or not query.isascii():
                     return reply({"error": "Unknown record"}, 404)
@@ -234,6 +287,31 @@ class Decoy:
             return reply(self.notice)
         if h.get("sec-fetch-site", "none") not in ("none", "same-origin"):
             return reply({"error": "Cross-site request"}, 403)
+        if self.dungeon is not None and query == b"record=dungeon":
+            cl = h.get("content-length")
+            if cl is not None:
+                try:
+                    if int(cl) > MAX_DUNGEON_BODY_BYTES:
+                        return reply({"error": "Request body too large"}, 413)
+                except ValueError:
+                    return reply({"error": "Invalid Content-Length"}, 400)
+            chunks = []
+            total = 0
+            async for chunk in request.stream():
+                total += len(chunk)
+                if total > MAX_DUNGEON_BODY_BYTES:
+                    return reply({"error": "Request body too large"}, 413)
+                chunks.append(chunk)
+            raw_body = b"".join(chunks)
+            with self.lock:
+                data, code = self.dungeon.step(
+                    raw_body,
+                    time.monotonic(),
+                    self.alerts,
+                    self.codes,
+                    NOTICE["redeem"],
+                )
+            return reply(data, code)
         if "transfer-encoding" in h or h.get("content-length", "0") != "0":
             return reply({"error": "No request body expected"}, 413)
         if any(
@@ -299,12 +377,15 @@ def _configure_decoy(
     decoy_files: bool = False,
     decoy_env: bool = False,
     recursive_tree: bool = False,
+    dungeon: bool = False,
+    dungeon_endless: bool = False,
     tarpit_seconds: int | float = 0,
     tarpit_max_concurrent: int = 50,
     contain: bool = False,
     guard: SessionGuard | RedisGuard | None = None,
     file_probe_alerts: bool = False,
     decoy_key: DecoyKey | None = None,
+    prize_decoy_key: bool = False,
     ghost_paths: list[str] | tuple[str, ...] = (),
     check_paths=None,
 ):
@@ -320,10 +401,18 @@ def _configure_decoy(
         raise TypeError("decoy_files and file_probe_alerts must be booleans")
     if not isinstance(decoy_env, bool) or not isinstance(recursive_tree, bool):
         raise TypeError("decoy_env and recursive_tree must be booleans")
+    if not isinstance(dungeon, bool) or not isinstance(dungeon_endless, bool):
+        raise TypeError("dungeon and dungeon_endless must be booleans")
+    if dungeon_endless and not dungeon:
+        raise ValueError("dungeon_endless requires dungeon=True")
     if not isinstance(completion_alerts, bool):
         raise TypeError("completion_alerts must be a boolean")
+    if not isinstance(prize_decoy_key, bool):
+        raise TypeError("prize_decoy_key must be a boolean")
     if decoy_key is not None and not isinstance(decoy_key, DecoyKey):
         raise TypeError("Use a DecoyKey instance, never a real API key")
+    if prize_decoy_key and decoy_key is None:
+        raise ValueError("prize_decoy_key requires decoy_key")
     tarpit_cfg = _Tarpit(tarpit_seconds, tarpit_max_concurrent)
     tarpit = tarpit_cfg if tarpit_cfg.seconds > 0 else None
     paths = [path]
@@ -361,6 +450,7 @@ def _configure_decoy(
         or decoy_files
         or decoy_env
         or recursive_tree
+        or dungeon
         or contain
         or custom
     ):
@@ -375,12 +465,13 @@ def _configure_decoy(
             decoy_files=decoy_files,
             decoy_env=decoy_env,
             recursive_tree=recursive_tree,
+            dungeon=dungeon,
             contain=contain,
             ghost_paths=ghost_paths,
         )
         metadata["links"] = records.links
     extra_slots = (
-        int(labyrinth or recursive_tree)
+        int(labyrinth or recursive_tree or dungeon)
         + int(honeypots)
         + int(changelog)
         + (2 if ghost_paths else 0)
@@ -388,6 +479,15 @@ def _configure_decoy(
         + int(decoy_files or decoy_env)
         + 4 * int(contain)
         + bool(custom)
+    )
+    dungeon_engine = (
+        Dungeon(
+            endless=dungeon_endless,
+            decoy_key=decoy_key,
+            prize_decoy_key=prize_decoy_key,
+        )
+        if dungeon
+        else None
     )
     decoy = Decoy(
         Alerts(
@@ -402,6 +502,9 @@ def _configure_decoy(
         guard=guard,
         completion_alerts=completion_alerts,
         tarpit=tarpit,
+        decoy_key=decoy_key,
+        prize_decoy_key=prize_decoy_key,
+        dungeon=dungeon_engine,
     )
     return {
         "decoy": decoy,
@@ -435,12 +538,15 @@ def install_decoy(
     decoy_files: bool = False,
     decoy_env: bool = False,
     recursive_tree: bool = False,
+    dungeon: bool = False,
+    dungeon_endless: bool = False,
     tarpit_seconds: int | float = 0,
     tarpit_max_concurrent: int = 50,
     contain: bool = False,
     guard: SessionGuard | RedisGuard | None = None,
     file_probe_alerts: bool = False,
     decoy_key: DecoyKey | None = None,
+    prize_decoy_key: bool = False,
     ghost_paths: list[str] | tuple[str, ...] = (),
 ):
     """Mount the selected decoys, checking all routes before changing the app."""
@@ -466,12 +572,15 @@ def install_decoy(
         decoy_files=decoy_files,
         decoy_env=decoy_env,
         recursive_tree=recursive_tree,
+        dungeon=dungeon,
+        dungeon_endless=dungeon_endless,
         tarpit_seconds=tarpit_seconds,
         tarpit_max_concurrent=tarpit_max_concurrent,
         contain=contain,
         guard=guard,
         file_probe_alerts=file_probe_alerts,
         decoy_key=decoy_key,
+        prize_decoy_key=prize_decoy_key,
         ghost_paths=ghost_paths,
         check_paths=_check_routes,
     )

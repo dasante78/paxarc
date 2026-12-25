@@ -10,7 +10,7 @@ const RECOVERY_HEADERS = new Set([
   "x-recovery-job",
 ]);
 
-function toNodeRequest(request) {
+async function toNodeRequest(request, readBody) {
   if (!request || typeof request.url !== "string" || typeof request.method !== "string") {
     throw new TypeError("Expected a Web Request");
   }
@@ -26,8 +26,11 @@ function toNodeRequest(request) {
       }
     });
   }
-  // Web Request.body can be non-null even when Content-Length was not explicitly set.
-  if (request.body != null && !("content-length" in headers)) {
+  let rawBody;
+  if (readBody && request.method.toUpperCase() === "POST" && parsed.searchParams.get("record") === "dungeon") {
+    rawBody = request.body != null ? await request.text() : "";
+  } else if (request.body != null && !("content-length" in headers)) {
+    // Web Request.body can be non-null even when Content-Length was not explicitly set.
     headers["content-length"] = "1";
   }
   return {
@@ -35,14 +38,16 @@ function toNodeRequest(request) {
     url: parsed.pathname + parsed.search,
     headers,
     headersDistinct,
+    rawBody,
     request,
   };
 }
 
 export function createFetchDecoy(options) {
   const handler = installDecoy(options);
+  const dungeonEnabled = Boolean(options?.dungeon);
   return async function handleFetchDecoy(request, next) {
-    const req = toNodeRequest(request);
+    const req = await toNodeRequest(request, dungeonEnabled);
     let status = 200;
     let responseHeaders;
     let response = null;
