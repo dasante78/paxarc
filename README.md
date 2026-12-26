@@ -1,6 +1,6 @@
 # Paxarc · AI defense for developers
 
-**Distract. Detect. Contain.** Paxarc 0.14 alpha brings self-hosted AI agent defense to Python (FastAPI, Django, Flask), JavaScript (Node, Next.js, Hono, Bun, Deno), Go (`net/http`), and any stack behind a reverse proxy. Your application keeps control of access. No model calls required. Want us to deploy and run it for you? See [Paxarc Managed](https://paxarc.com/managed/).
+**Distract. Detect. Contain.** Paxarc 0.14 alpha brings self-hosted AI agent defense to Python (FastAPI, Django, Flask), JavaScript (Node, Next.js, Hono, Bun, Deno), Go (`net/http`), and any stack behind a reverse proxy. Your application keeps control of access. No model calls required. Want us to deploy and run it for you? See [Paxarc Enterprise](https://paxarc.com/enterprise/).
 
 - [AI Distraction](#ai-distraction) offers fictional files, credentials, services and recovery puzzles.
 - [AI Detect](DETECT.md) warns you when a signed-in account tries several restricted actions in one workspace. It uses the application's existing permission checks. A separate monitor flags high-volume successful exports. No decoy required.
