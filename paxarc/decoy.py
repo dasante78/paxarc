@@ -9,9 +9,12 @@ import time
 from collections import deque
 from uuid import uuid4
 
-from starlette.requests import Request
-from starlette.responses import JSONResponse
-from starlette.routing import Match, Route
+try:
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse
+    from starlette.routing import Match, Route
+except ImportError:  # pragma: no cover - optional for WSGI/Detect-only installs
+    Request = JSONResponse = Match = Route = None
 
 from .alerts import Alerts
 from .dungeon import MAX_DUNGEON_BODY_BYTES, Dungeon

@@ -1,25 +1,24 @@
 {
   "name": "@paxarc/basic",
   "version": "0.14.0-alpha.1",
-  "description": "Paxarc AI Distraction, AI Detect and AI Contain for JavaScript. Self-hosted decoys, permission alerts and optional session restrictions.",
+  "description": "Paxarc AI Distraction, AI Detect and AI Contain for JavaScript. Modular, self-hosted decoys, permission alerts and optional session restrictions.",
   "license": "Apache-2.0",
   "type": "module",
-  "exports": "./sdk/js/index.js",
+  "exports": {
+    ".": "./sdk/js/index.js",
+    "./distract": "./sdk/js/distract.js",
+    "./detect": "./sdk/js/detect-kit.js",
+    "./contain": "./sdk/js/contain-kit.js",
+    "./extensions": "./sdk/js/extensions.js"
+  },
   "bin": {"paxarc-test-alert": "./test-alert.mjs"},
   "files": [
     "sdk/js/*.js",
     "paxarc/ui",
-    "SECURITY.md",
-    "EXTENSIONS.md",
-    "DETECT.md",
-    "CONTAIN.md",
-    "GUARD.md",
-    "SHARED.md",
-    "PROXY.md",
+    "docs/*.md",
     "proxy",
     "serve.mjs",
-    "test-alert.mjs",
-    "ARCHITECTURE.md"
+    "test-alert.mjs"
   ],
   "engines": {
     "node": ">=20"

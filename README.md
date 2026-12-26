@@ -24,8 +24,8 @@
 | Layer | What it does | Guide |
 | --- | --- | --- |
 | **1 · AI Distraction** | Decoy files, fictional `.env` tripwires, powerless API keys, ghost routes, bounded tarpits, recursive virtual directories, recovery puzzles and stateful text-dungeon traps. | [paxarc.com/ai-distraction](https://paxarc.com/ai-distraction/) |
-| **2 · AI Detect** | Grouped alerts when a signed-in account probes multiple restricted actions or triggers unusually large data exports—using your existing auth checks. | [DETECT.md](DETECT.md) |
-| **3 · AI Contain** | Synthetic decoy jobs plus optional `SessionGuard` / `RedisGuard` policies (`Observe` by default, `Enforce` when ready). | [CONTAIN.md](CONTAIN.md) · [GUARD.md](GUARD.md) |
+| **2 · AI Detect** | Grouped alerts when a signed-in account probes multiple restricted actions or triggers unusually large data exports—using your existing auth checks. | [docs/DETECT.md](docs/DETECT.md) |
+| **3 · AI Contain** | Synthetic decoy jobs plus optional `SessionGuard` / `RedisGuard` policies (`Observe` by default, `Enforce` when ready). | [docs/CONTAIN.md](docs/CONTAIN.md) · [docs/GUARD.md](docs/GUARD.md) |
 
 All optional features default to **off**. Normal pages, routes and API responses stay untouched.
 
@@ -38,7 +38,26 @@ All optional features default to **off**. Normal pages, routes and API responses
 | **Python 3.11+** | FastAPI, Django, Flask, any WSGI app | `paxarc` (`install_decoy`, `install_flask_decoy`, `django_decoy_middleware`, `WSGIDecoyMiddleware`) |
 | **JavaScript / TypeScript** | Express, Node 20+, Next.js, Hono, Cloudflare Workers, Bun, Deno | `@paxarc/basic` (`installDecoy`, `createFetchDecoy`) |
 | **Go 1.22+** | `net/http`, Chi, Gin, Echo (zero external dependencies) | [`github.com/dasante78/paxarc/go`](go/README.md) |
-| **Any Backend** | Spring Boot, ASP.NET Core, Rails, Laravel, Rust, PHP | Reverse-proxy sidecar ([PROXY.md](PROXY.md) + [proxy/](proxy/)) |
+| **Any Backend** | Spring Boot, ASP.NET Core, Rails, Laravel, Rust, PHP | Reverse-proxy sidecar ([docs/PROXY.md](docs/PROXY.md) + [proxy/](proxy/)) |
+
+---
+
+## Install Only What You Need
+
+Paxarc is lightweight and modular—you never have to load or enable layers you don't use:
+
+- **JavaScript / TypeScript subpath exports:**
+  - `@paxarc/basic/distract` — `installDecoy`, `createFetchDecoy`, `DecoyKey`, `recoveryNotice`
+  - `@paxarc/basic/detect` — `PermissionMonitor`, `VolumeMonitor`
+  - `@paxarc/basic/contain` — `SessionGuard`, `RedisGuard`
+  - `@paxarc/basic/extensions` — `Extensions`
+  - `@paxarc/basic` — everything together
+- **Python optional extras (zero required dependencies for core, Flask, Django, WSGI, Detect & Contain):**
+  - `pip install ./paxarc` — core SDK (zero external dependencies)
+  - `pip install "./paxarc[fastapi]"` — adds FastAPI/ASGI support
+  - `pip install "./paxarc[shared]"` — adds `RedisGuard` multi-worker support
+  - `pip install "./paxarc[all]"` — FastAPI + Redis
+- **Go:** Zero external dependencies (`go get github.com/dasante78/paxarc/go`)—use `Middleware`, `NewDecoyKey`, or `NewPermissionMonitor` independently.
 
 ---
 
@@ -157,7 +176,7 @@ export PAXARC_DECOY_FILES=1 PAXARC_DECOY_ENV=1 PAXARC_RECURSIVE_TREE=1 PAXARC_DU
 node paxarc/serve.mjs
 ```
 
-Ready-to-use **Nginx**, **Caddy**, **Traefik**, and **Docker Compose** templates are in [proxy/](proxy/) — see [PROXY.md](PROXY.md).
+Ready-to-use **Nginx**, **Caddy**, **Traefik**, and **Docker Compose** templates are in [proxy/](proxy/) — see [docs/PROXY.md](docs/PROXY.md).
 
 ---
 
@@ -199,7 +218,7 @@ Add `--require-webhook` to fail with a nonzero exit if the webhook is missing or
 ## Customize & Extend
 
 - **Customize with your own AI:** Point your coding agent at [customize/README.md](customize/README.md) to draft new puzzle layouts, fictional release notes, logs, or custom games.
-- **Extend Paxarc:** Register custom decoys, detectors, alert destinations, and containment policies in Python or Node — see [EXTENSIONS.md](EXTENSIONS.md).
+- **Extend Paxarc:** Register custom decoys, detectors, alert destinations, and containment policies in Python or Node — see [docs/EXTENSIONS.md](docs/EXTENSIONS.md).
 
 ---
 
@@ -207,15 +226,15 @@ Add `--require-webhook` to fail with a nonzero exit if the webhook is missing or
 
 | Guide | Topic |
 | --- | --- |
-| [DETECT.md](DETECT.md) | `PermissionMonitor` (grouped denials) & `VolumeMonitor` (bulk reads/exports) |
-| [CONTAIN.md](CONTAIN.md) | Simulated decoy jobs (`contain=True`) |
-| [GUARD.md](GUARD.md) | `SessionGuard` (`Observe` and `Enforce` modes) |
-| [SHARED.md](SHARED.md) | Multi-worker `RedisGuard` setup |
-| [EXTENSIONS.md](EXTENSIONS.md) | Extension registry and `event-v1.schema.json` |
-| [PROXY.md](PROXY.md) | Nginx, Caddy, Traefik & Docker Compose sidecar deployment |
+| [docs/DETECT.md](docs/DETECT.md) | `PermissionMonitor` (grouped denials) & `VolumeMonitor` (bulk reads/exports) |
+| [docs/CONTAIN.md](docs/CONTAIN.md) | Simulated decoy jobs (`contain=True`) |
+| [docs/GUARD.md](docs/GUARD.md) | `SessionGuard` (`Observe` and `Enforce` modes) |
+| [docs/SHARED.md](docs/SHARED.md) | Multi-worker `RedisGuard` setup |
+| [docs/EXTENSIONS.md](docs/EXTENSIONS.md) | Extension registry and `event-v1.schema.json` |
+| [docs/PROXY.md](docs/PROXY.md) | Nginx, Caddy, Traefik & Docker Compose sidecar deployment |
 | [go/README.md](go/README.md) | Zero-dependency Go `net/http` middleware |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Protocol, boundaries and limits |
-| [SECURITY.md](SECURITY.md) | Security model, non-goals and reporting |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Protocol, boundaries and limits |
+| [docs/SECURITY.md](docs/SECURITY.md) | Security model, non-goals and reporting |
 
 ---
 
